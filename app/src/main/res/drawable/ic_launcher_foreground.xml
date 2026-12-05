@@ -7,8 +7,8 @@
     <group
         android:scaleX="0.049218750"
         android:scaleY="0.049218750"
-        android:translateX="16.224609"
-        android:translateY="16.2">
+        android:translateX="15.224609"
+        android:translateY="18.2">
         <path
             android:fillColor="#FFFFFF"
             android:fillType="evenOdd"
