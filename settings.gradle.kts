@@ -16,6 +16,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Mossic"
+rootProject.name = "Mosich"
 
 include(":app")

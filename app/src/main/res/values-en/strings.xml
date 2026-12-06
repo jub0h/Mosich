@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mossich</string>
+    <string name="app_name">Mosich</string>
     <string name="main_placeholder">Main screen</string>
     <string name="main_songs_count">%1$d tracks</string>
     <string name="main_artists_count">%1$d artists</string>
