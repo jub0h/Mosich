@@ -15,7 +15,7 @@ import dagger.hilt.android.HiltAndroidApp
  * This class holds no state.
  */
 @HiltAndroidApp
-class MossichhApp : Application() {
+class MossichApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
