@@ -74,7 +74,7 @@ jobs:
       - name: Subir APK como Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mossich-release
+          name: Mosich-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -82,7 +82,7 @@ jobs:
       - name: Subir APK Debug como Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mossich-debug
+          name: Mosich-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30

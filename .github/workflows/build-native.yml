@@ -1,4 +1,4 @@
-# Builds the native mpv/FFmpeg shared libraries for the ABIs required by Mossich.
+# Builds the native mpv/FFmpeg shared libraries for the ABIs required by Mosich.
 #
 # This workflow is independent from build.yml: it does not run Gradle, does not
 # sign anything and does not modify the app module. It only produces prebuilt

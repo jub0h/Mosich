@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mossich</string>
+    <string name="app_name">Mosich</string>
     <string name="main_placeholder">الشاشة الرئيسية</string>
     <string name="main_songs_count">%1$d مقطوعات</string>
     <string name="main_artists_count">%1$d فنانون</string>
@@ -18,7 +18,7 @@
     <string name="finish_button">إنهاء</string>
     <string name="back_button">رجوع</string>
     <string name="permissions_title">منح الأذونات</string>
-    <string name="permissions_subtitle">لاستخدام جميع ميزات Mossich، نحتاج إلى إذنك للوصول إلى بعض إمكانيات الجهاز.</string>
+    <string name="permissions_subtitle">لاستخدام جميع ميزات Mosich، نحتاج إلى إذنك للوصول إلى بعض إمكانيات الجهاز.</string>
     <string name="android13_notice_title">تنبيه لأندرويد 13+</string>
     <string name="android13_notice_body">في الإصدارات الأحدث من أندرويد، سترى عدة طلبات أذونات. امنح الوصول إلى ملفات الصوت والإشعارات للاستمتاع بأفضل تجربة.</string>
     <string name="permission_library_title">الوصول إلى مكتبة الموسيقى</string>

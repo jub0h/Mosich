@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mossich</string>
+    <string name="app_name">Mosich</string>
     <string name="main_placeholder">Main screen</string>
     <string name="main_songs_count">%1$d tracks</string>
     <string name="main_artists_count">%1$d artists</string>
@@ -18,7 +18,7 @@
     <string name="finish_button">Finish</string>
     <string name="back_button">Back</string>
     <string name="permissions_title">Grant permissions</string>
-    <string name="permissions_subtitle">To fully use Mossich\'s features, we need your permission to access certain device capabilities.</string>
+    <string name="permissions_subtitle">To fully use Mosich\'s features, we need your permission to access certain device capabilities.</string>
     <string name="android13_notice_title">Android 13+ notice</string>
     <string name="android13_notice_body">On newer Android versions you will see multiple permission requests. Grant access to audio files and notifications to enjoy the best experience.</string>
     <string name="permission_library_title">Music library access</string>
