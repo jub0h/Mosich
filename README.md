@@ -1,6 +1,6 @@
-# Mossic
+# Mosich
 
-Reproductor de música local para Android, rápido y con soporte para formatos de alta calidad. *(Antes llamado OpenPlayer.)*
+Reproductor de música local para Android, rápido y con soporte para formatos de alta calidad.
 
 > 🚧 **Estado: en desarrollo activo.** La app ya funciona, pero algunas funciones y el diseño pueden cambiar.
 
@@ -35,7 +35,7 @@ Reproductor de música local para Android, rápido y con soporte para formatos d
 
 ### Motor de audio
 
-Mossic integra libmpv mediante una capa JNI propia. Las bibliotecas nativas de mpv y FFmpeg se distribuyen por ABI dentro de `app/src/main/jniLibs/`.
+Mosich integra libmpv mediante una capa JNI propia. Las bibliotecas nativas de mpv y FFmpeg se distribuyen por ABI dentro de `app/src/main/jniLibs/`.
 
 ## Licencia
 
