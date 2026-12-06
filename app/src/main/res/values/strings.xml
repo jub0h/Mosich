@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mosich</string>
+    <string name="app_name">Mossich</string>
     <string name="main_placeholder">Pantalla principal</string>
     <string name="main_songs_count">%1$d pistas</string>
     <string name="main_artists_count">%1$d artistas</string>
@@ -18,7 +18,7 @@
     <string name="finish_button">Finalizar</string>
     <string name="back_button">Volver</string>
     <string name="permissions_title">Conceder permisos</string>
-    <string name="permissions_subtitle">Para utilizar plenamente las funciones de TwedMusic, necesitamos tu permiso para acceder a ciertas capacidades del dispositivo.</string>
+    <string name="permissions_subtitle">Para utilizar plenamente las funciones de Mossich, necesitamos tu permiso para acceder a ciertas capacidades del dispositivo.</string>
     <string name="android13_notice_title">Aviso para Android 13+</string>
     <string name="android13_notice_body">En las versiones más recientes de Android, verás múltiples solicitudes de permiso. Concede acceso a archivos de audio y notificaciones para disfrutar de la mejor experiencia.</string>
     <string name="permission_library_title">Acceso a la biblioteca musical</string>

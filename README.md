@@ -1,4 +1,4 @@
-# Mosich
+# Mossich
 
 Reproductor de música local para Android, rápido y con soporte para formatos de alta calidad.
 
@@ -35,7 +35,7 @@ Reproductor de música local para Android, rápido y con soporte para formatos d
 
 ### Motor de audio
 
-Mosich integra libmpv mediante una capa JNI propia. Las bibliotecas nativas de mpv y FFmpeg se distribuyen por ABI dentro de `app/src/main/jniLibs/`.
+Mossich integra libmpv mediante una capa JNI propia. Las bibliotecas nativas de mpv y FFmpeg se distribuyen por ABI dentro de `app/src/main/jniLibs/`.
 
 ## Licencia
 

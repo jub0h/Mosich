@@ -17,7 +17,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "github.boludohh.mossic"
+    namespace = "com.mossich.player"
     compileSdk {
          version = release(37) {
              minorApiLevel = 2
@@ -26,7 +26,7 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "github.boludohh.mossic"
+        applicationId = "com.mossich.player"
         minSdk = 27
         targetSdk = 37
         versionCode = 1
