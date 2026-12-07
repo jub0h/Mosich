@@ -119,9 +119,15 @@
     <string-array name="onboarding_backdrop_words">
         <item>MOSICH</item>
         <item>موسيقاك</item>
-        <item>محلية</item>
+        <item>بطريقتك</item>
+        <item>مفتوح المصدر</item>
         <item>بدون إعلانات</item>
-        <item>حرة</item>
-        <item>مفتوحة</item>
+        <item>كل شيء في واحد</item>
     </string-array>
+    <!-- Compact messages and actions of the onboarding panel -->
+    <string name="onboarding_collapsed_welcome">ابدأ إعداد Mosich</string>
+    <string name="onboarding_collapsed_permissions">الأذونات والإعداد</string>
+    <string name="onboarding_collapsed_scanning">جارٍ تحضير مكتبتك…</string>
+    <string name="onboarding_panel_expand">توسيع اللوحة</string>
+    <string name="onboarding_panel_collapse">طي اللوحة</string>
 </resources>

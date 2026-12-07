@@ -118,10 +118,16 @@
     <!-- Decorative words of the onboarding animated backdrop -->
     <string-array name="onboarding_backdrop_words">
         <item>MOSICH</item>
-        <item>MÚSICA</item>
-        <item>LOCAL</item>
+        <item>TU MÚSICA</item>
+        <item>A TU MANERA</item>
+        <item>CÓDIGO ABIERTO</item>
         <item>SIN ANUNCIOS</item>
-        <item>TUYA</item>
-        <item>LIBRE</item>
+        <item>TODO EN UNO</item>
     </string-array>
+      <!-- Compact messages and actions of the onboarding panel -->
+    <string name="onboarding_collapsed_welcome">Empezá a configurar Mosich</string>
+    <string name="onboarding_collapsed_permissions">Permisos y configuración</string>
+    <string name="onboarding_collapsed_scanning">Preparando tu biblioteca…</string>
+    <string name="onboarding_panel_expand">Expandir panel</string>
+    <string name="onboarding_panel_collapse">Contraer panel</string>    
 </resources>
