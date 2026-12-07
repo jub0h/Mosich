@@ -33,6 +33,7 @@ private val Context.twedMusicDataStore by preferencesDataStore(name = "twedmusic
  * - The timestamp (epoch seconds) of the last MediaStore scan, used by the
  *   incremental scan mechanism.
  * - The playback audio-processing settings (tempo, pitch, vinyl mode, engine).
+ * - The onboarding panel anchor (expanded or collapsed).
  *
  * Exposes reactive Flows for Compose and suspend setters. Blocking reads exist
  * only for Activity startup (attachBaseContext / onCreate), where the value is
@@ -117,6 +118,20 @@ class AppPreferences @Inject constructor(
             AudioProcessingEngine.fromStorageKey(prefs[KEY_PLAYBACK_ENGINE])
         }
 
+    /**
+     * Whether the onboarding panel is expanded (true) or collapsed (false).
+     *
+     * This is the panel ANCHOR, deliberately separate from the onboarding
+     * content phase: the user can collapse or expand the panel in any phase,
+     * and the choice survives phase changes, Activity recreation and process
+     * restarts. Absent value means expanded, so a first install always opens
+     * the panel at its full height.
+     */
+    val onboardingSheetExpanded: Flow<Boolean> =
+        context.twedMusicDataStore.data.map { prefs ->
+            prefs[KEY_ONBOARDING_SHEET_EXPANDED] ?: true
+        }
+
     suspend fun setSetupCompleted(completed: Boolean) {
         context.twedMusicDataStore.edit { prefs ->
             prefs[KEY_SETUP_COMPLETED] = completed
@@ -177,6 +192,13 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** Stores the onboarding panel anchor (true = expanded, false = collapsed). */
+    suspend fun setOnboardingSheetExpanded(expanded: Boolean) {
+        context.twedMusicDataStore.edit { prefs ->
+            prefs[KEY_ONBOARDING_SHEET_EXPANDED] = expanded
+        }
+    }
+
     // ===== Blocking reads, ONLY for Activity startup =====
 
     fun isSetupCompletedBlocking(): Boolean =
@@ -188,6 +210,13 @@ class AppPreferences @Inject constructor(
     fun getLanguageBlocking(): String =
         runBlocking { language.first() }
 
+    /**
+     * Onboarding panel anchor for the first frame, so the panel is laid out at
+     * its persisted height instead of animating from a wrong initial anchor.
+     */
+    fun isOnboardingSheetExpandedBlocking(): Boolean =
+        runBlocking { onboardingSheetExpanded.first() }
+
     companion object {
         private val KEY_SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -197,5 +226,7 @@ class AppPreferences @Inject constructor(
         private val KEY_PLAYBACK_PITCH_SEMITONES = doublePreferencesKey("playback_pitch_semitones")
         private val KEY_VINYL_MODE = booleanPreferencesKey("vinyl_mode")
         private val KEY_PLAYBACK_ENGINE = stringPreferencesKey("playback_engine")
+        private val KEY_ONBOARDING_SHEET_EXPANDED =
+            booleanPreferencesKey("onboarding_sheet_expanded")
     }
 }

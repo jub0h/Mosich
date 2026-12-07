@@ -27,45 +27,45 @@ import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.core.designsystem.configureEdgeToEdge
 import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.core.designsystem.theme.ThemeSwitcherHost
+import com.mosich.player.feature.onboarding.state.OnboardingPhase
 import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 /**
- * Activity launcher de TwedMusic.
+ * Launcher Activity of Mosich.
  *
- * Fases:
- * - WELCOME: bienvenida con typewriter (solo si el setup no fue completado).
- * - SETUP: permisos + idioma + tema. Se muestra si el setup no fue completado
- *   (tras tocar Comenzar) o si, estando completado, falta algún permiso
- *   obligatorio revocado.
- * - LOADING: escaneo de MediaStore sin tiempo fijo; al terminar entra a
- *   MainActivity.
+ * Phases (see [OnboardingPhase]):
+ * - WELCOME: introduction with the typewriter effect, only while setup is not
+ *   completed.
+ * - PERMISSIONS: permissions plus language and theme. Shown when setup is not
+ *   completed (after tapping Start), or when setup is completed but a required
+ *   permission has been revoked.
+ * - SCANNING: MediaStore synchronization with no fixed duration; when it
+ *   finishes, MainActivity is started.
  *
- * La fase se restaura tras recreate() (cambio de idioma) mediante
- * savedInstanceState.
+ * The phase survives recreate() (for example a language change) through the
+ * saved instance state, using stable storage keys.
  *
- * Transiciones entre fases (Welcome <-> Setup):
- * - Bienvenida -> Permisos: slide in desde la derecha (End), contenido
- *   saliente sale por la izquierda (Start), con fade simultáneo.
- * - Permisos -> Bienvenida: slide in desde la izquierda (Start),
- *   contenido saliente sale por la derecha (End), con fade simultáneo.
- * - Otros cambios (ej. Permisos -> Carga): fade simple.
+ * Transitions between phases:
+ * - Welcome -> Permissions: slide in from End, outgoing content leaves through
+ *   Start, with a simultaneous fade.
+ * - Permissions -> Welcome: slide in from Start, outgoing content leaves
+ *   through End, with a simultaneous fade.
+ * - Any other change (for example Permissions -> Scanning): plain fade.
  *
- * RTL: el idioma actual se pasa a ThemeSwitcherHost, que invierte el
- * layout direction de Compose mediante LocalLayoutDirection cuando
- * corresponde (ej. árabe). Compatible con API 27–37 sin crashes.
+ * RTL: the current language is passed to ThemeSwitcherHost, which flips the
+ * Compose layout direction through LocalLayoutDirection when needed (Arabic).
+ * Compatible with API 27-37 without crashes.
  */
 @AndroidEntryPoint
 class OnboardingActivity : ComponentActivity() {
 
-    private enum class Phase { WELCOME, SETUP, LOADING }
-
-    // Inyectado por Hilt durante super.onCreate(): no usarlo antes.
+    // Injected by Hilt during super.onCreate(): do not use it before that.
     @Inject
     lateinit var preferences: AppPreferences
 
-    private var phase by mutableStateOf(Phase.WELCOME)
+    private var phase by mutableStateOf(OnboardingPhase.WELCOME)
     private var resumeTick by mutableIntStateOf(0)
     private var systemIsDark = false
 
@@ -83,7 +83,7 @@ class OnboardingActivity : ComponentActivity() {
         val currentLanguage = preferences.getLanguageBlocking()
 
         phase = savedInstanceState?.getString(KEY_PHASE)
-            ?.let { name -> runCatching { Phase.valueOf(name) }.getOrNull() }
+            ?.let { key -> OnboardingPhase.fromStorageKey(key) }
             ?: defaultPhase()
 
         setContent {
@@ -106,20 +106,20 @@ class OnboardingActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Refresca el estado de permisos al volver de diálogos del sistema
-        // o de ajustes externos.
+        // Refresh the permission state when returning from system dialogs or
+        // from external settings screens.
         resumeTick++
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(KEY_PHASE, phase.name)
+        outState.putString(KEY_PHASE, phase.storageKey)
         super.onSaveInstanceState(outState)
     }
 
-    private fun defaultPhase(): Phase = when {
-        !preferences.isSetupCompletedBlocking() -> Phase.WELCOME
-        !PermissionHandler.hasRequiredPermissions(this) -> Phase.SETUP
-        else -> Phase.LOADING
+    private fun defaultPhase(): OnboardingPhase = when {
+        !preferences.isSetupCompletedBlocking() -> OnboardingPhase.WELCOME
+        !PermissionHandler.hasRequiredPermissions(this) -> OnboardingPhase.PERMISSIONS
+        else -> OnboardingPhase.SCANNING
     }
 
     private fun isSystemDark(): Boolean =
@@ -133,12 +133,11 @@ class OnboardingActivity : ComponentActivity() {
         AnimatedContent(
             targetState = phase,
             transitionSpec = {
-                val fromIndex = targetState.ordinal
-                val toIndex = initialState.ordinal
                 val durationMillis = 320
                 when {
-                    // Bienvenida -> Permisos: slide in from End
-                    initialState == Phase.WELCOME && targetState == Phase.SETUP ->
+                    // Welcome -> Permissions: slide in from End.
+                    initialState == OnboardingPhase.WELCOME &&
+                        targetState == OnboardingPhase.PERMISSIONS ->
                         (slideInHorizontally(
                             initialOffsetX = { fullWidth -> fullWidth },
                             animationSpec = tween(durationMillis)
@@ -149,8 +148,9 @@ class OnboardingActivity : ComponentActivity() {
                                     animationSpec = tween(durationMillis)
                                 ) + fadeOut(animationSpec = tween(durationMillis))
                             )
-                    // Permisos -> Bienvenida: slide in from Start
-                    initialState == Phase.SETUP && targetState == Phase.WELCOME ->
+                    // Permissions -> Welcome: slide in from Start.
+                    initialState == OnboardingPhase.PERMISSIONS &&
+                        targetState == OnboardingPhase.WELCOME ->
                         (slideInHorizontally(
                             initialOffsetX = { fullWidth -> -fullWidth },
                             animationSpec = tween(durationMillis)
@@ -161,42 +161,39 @@ class OnboardingActivity : ComponentActivity() {
                                     animationSpec = tween(durationMillis)
                                 ) + fadeOut(animationSpec = tween(durationMillis))
                             )
-                    // Otros cambios (ej. Permisos -> Carga): fade simple
-                    fromIndex > toIndex ->
-                        fadeIn(animationSpec = tween(durationMillis))
-                            .togetherWith(fadeOut(animationSpec = tween(durationMillis)))
+                    // Any other change: plain fade.
                     else ->
                         fadeIn(animationSpec = tween(durationMillis))
                             .togetherWith(fadeOut(animationSpec = tween(durationMillis)))
                 }
             },
-            label = "splashPhaseTransition"
+            label = "onboardingPhaseTransition"
         ) { currentPhase ->
             when (currentPhase) {
-                Phase.WELCOME -> WelcomeScreen(
-                    onStart = { phase = Phase.SETUP }
+                OnboardingPhase.WELCOME -> WelcomeScreen(
+                    onStart = { phase = OnboardingPhase.PERMISSIONS }
                 )
 
-                Phase.SETUP -> SetupScreen(
+                OnboardingPhase.PERMISSIONS -> SetupScreen(
                     resumeTick = resumeTick,
                     onBack = {
                         if (preferences.isSetupCompletedBlocking()) {
                             finish()
                         } else {
-                            phase = Phase.WELCOME
+                            phase = OnboardingPhase.WELCOME
                         }
                     },
                     onFinish = {
                         scope.launch { preferences.setSetupCompleted(true) }
-                        phase = Phase.LOADING
+                        phase = OnboardingPhase.SCANNING
                     }
                 )
 
-                Phase.LOADING -> LoadingScreen(
+                OnboardingPhase.SCANNING -> LoadingScreen(
                     onReady = {
-                        // Transición activa: cuando la librería termina de
-                        // cargarse y el texto termina de escribirse, se lanza
-                        // MainActivity y se cierra OnboardingActivity.
+                        // Active handoff: once the library has finished loading
+                        // and the text has finished typing, MainActivity is
+                        // started and OnboardingActivity is closed.
                         if (ENABLE_MAIN_ACTIVITY_TRANSITION) {
                             startActivity(
                                 Intent(this@OnboardingActivity, MainActivity::class.java)
@@ -213,12 +210,11 @@ class OnboardingActivity : ComponentActivity() {
         private const val KEY_PHASE = "splash_phase"
 
         /**
-         * Controla si OnboardingActivity transiciona a MainActivity cuando la
-         * fase LOADING termina (librería cargada + texto terminado).
-         * Poner en `true` para el flujo normal de la aplicación.
-         * Poner en `false` durante el desarrollo del diseño de la pantalla
-         * de carga para poder inspeccionarla sin que la app salte a
-         * MainActivity.
+         * Controls whether OnboardingActivity hands off to MainActivity when the
+         * SCANNING phase finishes (library loaded plus text finished).
+         * Set to `true` for the normal application flow.
+         * Set to `false` while designing the loading screen so it can be
+         * inspected without the app jumping to MainActivity.
          */
         private const val ENABLE_MAIN_ACTIVITY_TRANSITION = true
     }
