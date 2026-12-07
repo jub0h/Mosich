@@ -1,20 +1,29 @@
 <resources>
-    <!-- Variante oscura del tema base para OnboardingActivity y MainActivity.
-         Hereda de Theme.Material.NoActionBar (la versión oscura del tema
-         Material base), garantizando que los recursos del sistema y los
-         atributos por defecto usen la paleta oscura. -->
+    <!--
+        Dark variant of the base theme for OnboardingActivity and MainActivity.
+        Inherits from Theme.Material.NoActionBar (the dark counterpart of the
+        base Material theme) so the system resources and default attributes
+        use the dark palette.
+    -->
     <style name="Theme.ComposeEmptyActivity" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- Variante oscura del tema de splash.
-         windowBackground #151515 coincide exactamente con el bg del tema
-         Dark (el tema por defecto cuando el sistema está en modo oscuro).
-         Si el usuario eligió Night (#000000) la transición puede mostrar un
-         cambio sutil de gris a negro al arrancar. La transición desde el splash al contenido principal de Compose
-         es completamente imperceptible al compartir el mismo color. -->
+    <!--
+        Dark splash variant.
+        - windowBackground #FF151515 matches the Dark theme bg token (Color.kt).
+          If the user has chosen the Night theme (#000000) while the system is
+          in dark mode, the transition may show a subtle grey-to-black step
+          before Compose paints the final bg.
+        - windowSplashScreenAnimatedIcon resolves to drawable-night/
+          ic_mosich_splash.xml (white mark on the dark backdrop).
+    -->
     <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
         <item name="android:windowBackground">#FF151515</item>
+        <item name="android:windowSplashScreenBackground">#FF151515</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
     </style>
 </resources>

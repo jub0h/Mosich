@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,8 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,6 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.mosich.player.feature.main.MainActivity
 import com.mosich.player.core.datastore.AppPreferences
 import com.mosich.player.core.locale.LocaleManager
@@ -40,17 +42,29 @@ import javax.inject.Inject
  * Launcher Activity of Mosich.
  *
  * Phases (see [OnboardingPhase]):
- * - WELCOME: introduction with the typewriter effect, only while setup is not
- *   completed.
+ * - WELCOME: introduction, only while setup is not completed.
  * - PERMISSIONS: permissions plus language and theme. Shown when setup is not
  *   completed (after tapping Start), or when setup is completed but a required
  *   permission has been revoked.
  * - SCANNING: MediaStore synchronization with no fixed duration; when it
  *   finishes, MainActivity is started.
  *
- * Layer order: the animated typography backdrop is a SIBLING of the phase
- * content, never a child of it. Swapping phases therefore never rebuilds the
- * backdrop and its animation keeps running uninterrupted.
+ * Layer order (back to front):
+ * 1. The animated typography backdrop.
+ * 2. The phase content (Welcome / Permissions / Scanning).
+ *
+ * The backdrop is a SIBLING of the phase content, so swapping phases never
+ * rebuilds it and its animation keeps running uninterrupted.
+ *
+ * Splash handoff:
+ * - The system splash is configured via Theme.Splash in resources (bg color
+ *   matching the theme's bg token and the matching isotype drawable).
+ * - installSplashScreen() keeps the splash visible until the first Compose
+ *   frame has been drawn.
+ * - setOnExitAnimationListener fades out the splash's iconView and removes
+ *   the overlay. Since the backdrop and the Welcome isotype are already
+ *   composed underneath, the transition is perceived as a continuous reveal
+ *   with no double logo.
  *
  * The phase survives recreate() (for example a language change) through the
  * saved instance state, using stable storage keys.
@@ -82,8 +96,28 @@ class OnboardingActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // installSplashScreen() must be called before super.onCreate() so the
+        // system can keep the splash visible while the first Compose frame is
+        // drawn. The exit listener fades the iconView out and removes the
+        // overlay once Compose is ready.
+        val splashScreen = installSplashScreen()
+
         super.onCreate(savedInstanceState)
         configureEdgeToEdge()
+
+        splashScreen.setOnExitAnimationListener { provider ->
+            val iconView = provider.iconView
+            if (iconView != null) {
+                iconView
+                    .animate()
+                    .alpha(0f)
+                    .setDuration(SPLASH_EXIT_DURATION_MS)
+                    .withEndAction { provider.remove() }
+                    .start()
+            } else {
+                provider.remove()
+            }
+        }
 
         systemIsDark = isSystemDark()
         val initialTheme = preferences.getThemeModeBlocking()
@@ -221,6 +255,13 @@ class OnboardingActivity : ComponentActivity() {
 
     companion object {
         private const val KEY_PHASE = "splash_phase"
+
+        /**
+         * Duration of the splash iconView fade-out when the system dismisses
+         * the splash. Long enough to feel smooth, short enough to not delay
+         * the first real interaction with the Welcome screen.
+         */
+        private const val SPLASH_EXIT_DURATION_MS = 260L
 
         /**
          * Controls whether OnboardingActivity hands off to MainActivity when the

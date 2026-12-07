@@ -7,12 +7,18 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
 
-    <!-- Variante API 29+ del tema de splash.
-         Mantiene las mismas reglas de contraste/forceDark que el tema base
-         para que el sistema no aplique scrims ni force dark sobre el
-         windowBackground blanco durante el arranque. -->
+    <!--
+        API 29+ light splash variant.
+        Keeps the same contrast/forceDark rules as the base theme so the system
+        does not apply scrims or force dark on the white windowBackground
+        during startup.
+    -->
     <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
         <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:forceDarkAllowed">false</item>

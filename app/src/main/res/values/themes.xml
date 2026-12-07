@@ -4,11 +4,23 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- Tema exclusivo para OnboardingActivity.
-         windowBackground blanco (#FFFFFF) coincide con LightBackground,
-         eliminando el parpadeo blanco antes de que onCreate() esté listo.
-         En modo oscuro se usa la variante de values-night/. -->
+    <!--
+        Splash theme for OnboardingActivity.
+
+        - windowBackground #FFFFFFFF matches the Light bg token (Color.kt).
+        - windowSplashScreenBackground matches the Light bg so the system
+          backdrop does not flash a different color while the splash is shown.
+        - windowSplashScreenAnimatedIcon points at ic_mosich_splash, which
+          resolves to the dark version in the default (light) configuration
+          so the mark is visible on the white backdrop.
+        - postSplashScreenTheme switches back to ComposeEmptyActivity once
+          the splash is dismissed, keeping bars transparent.
+    -->
     <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
         <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
     </style>
 </resources>

@@ -7,10 +7,17 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
 
-    <!-- Variante oscura + API 29+ del tema de splash.
-         windowBackground #151515 (bg de Dark) + reglas de contraste/forceDark desactivadas. -->
+    <!--
+        Dark + API 29+ splash variant.
+        windowBackground #151515 (Dark bg) + the contrast/forceDark rules
+        disabled so the system does not draw scrims over the dark backdrop.
+    -->
     <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
         <item name="android:windowBackground">#FF151515</item>
+        <item name="android:windowSplashScreenBackground">#FF151515</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:forceDarkAllowed">false</item>
