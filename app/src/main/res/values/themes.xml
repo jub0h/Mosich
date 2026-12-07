@@ -7,20 +7,41 @@
     <!--
         Splash theme for OnboardingActivity.
 
-        - windowBackground #FFFFFFFF matches the Light bg token (Color.kt).
-        - windowSplashScreenBackground matches the Light bg so the system
-          backdrop does not flash a different color while the splash is shown.
-        - windowSplashScreenAnimatedIcon points at ic_mosich_splash, which
-          resolves to the dark version in the default (light) configuration
-          so the mark is visible on the white backdrop.
-        - postSplashScreenTheme switches back to ComposeEmptyActivity once
-          the splash is dismissed, keeping bars transparent.
+        Parent: Theme.SplashScreen from androidx.core:core-splashscreen.
+        The unprefixed windowSplashScreen* items are the contract consumed by
+        the compatibility implementation on API 27-30, while the android:*
+        items are read directly by the platform splash on API 31+. Both sets
+        carry the same values so every supported API level renders the same
+        splash.
+
+        - Background #FFFFFFFF matches the Light bg token (Color.kt).
+        - windowSplashScreenIconBackground matches the backdrop so no visible
+          disc appears behind the isotype on OEM skins that draw one.
+        - ic_mosich_splash keeps its artwork inside the central two thirds of
+          the canvas, the safe zone of the platform's 240dp circular mask.
+        - postSplashScreenTheme returns the activity to the normal theme once
+          the splash is dismissed.
     -->
-    <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
+    <style name="Theme.Splash" parent="Theme.SplashScreen">
         <item name="android:windowBackground">#FFFFFFFF</item>
+
+        <!-- core-splashscreen (compat) configuration: API 27-30. -->
+        <item name="windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="windowSplashScreenIconBackground">#FFFFFFFF</item>
+        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
+
+        <!-- Platform splash configuration: API 31+. -->
         <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenIconBackground">#FFFFFFFF</item>
         <item name="android:windowSplashScreenAnimationDuration">300</item>
-        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
+
+        <!-- Transparent system bars during the splash window. The parent no
+             longer inherits Theme.ComposeEmptyActivity, so they are declared
+             here again. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

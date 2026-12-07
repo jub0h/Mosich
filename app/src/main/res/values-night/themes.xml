@@ -12,18 +12,34 @@
 
     <!--
         Dark splash variant.
-        - windowBackground #FF151515 matches the Dark theme bg token (Color.kt).
+        - Background #FF151515 matches the Dark theme bg token (Color.kt).
           If the user has chosen the Night theme (#000000) while the system is
           in dark mode, the transition may show a subtle grey-to-black step
           before Compose paints the final bg.
-        - windowSplashScreenAnimatedIcon resolves to drawable-night/
-          ic_mosich_splash.xml (white mark on the dark backdrop).
+        - ic_mosich_splash resolves here to drawable-night/ (white mark on the
+          dark backdrop), scaled to the mask safe zone.
+        - Unprefixed items serve API 27-30 (core-splashscreen compat); the
+          android:* items serve API 31+ (platform splash). Both carry the same
+          values.
     -->
-    <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
+    <style name="Theme.Splash" parent="Theme.SplashScreen">
         <item name="android:windowBackground">#FF151515</item>
+
+        <!-- core-splashscreen (compat) configuration: API 27-30. -->
+        <item name="windowSplashScreenBackground">#FF151515</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="windowSplashScreenIconBackground">#FF151515</item>
+        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
+
+        <!-- Platform splash configuration: API 31+. -->
         <item name="android:windowSplashScreenBackground">#FF151515</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenIconBackground">#FF151515</item>
         <item name="android:windowSplashScreenAnimationDuration">300</item>
-        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
+
+        <!-- Transparent system bars during the splash window. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

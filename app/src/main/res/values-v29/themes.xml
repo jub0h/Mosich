@@ -10,15 +10,30 @@
     <!--
         API 29+ light splash variant.
         Keeps the same contrast/forceDark rules as the base theme so the system
-        does not apply scrims or force dark on the white windowBackground
-        during startup.
+        does not apply scrims or force dark on the white backdrop during
+        startup. Unprefixed windowSplashScreen* items serve the API 27-30
+        compat path (only reachable on API 29 here); the android:* items serve
+        the API 31+ platform splash.
     -->
-    <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
+    <style name="Theme.Splash" parent="Theme.SplashScreen">
         <item name="android:windowBackground">#FFFFFFFF</item>
+
+        <!-- core-splashscreen (compat) configuration: API 27-30. -->
+        <item name="windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="windowSplashScreenIconBackground">#FFFFFFFF</item>
+        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
+
+        <!-- Platform splash configuration: API 31+. -->
         <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
+        <item name="android:windowSplashScreenIconBackground">#FFFFFFFF</item>
         <item name="android:windowSplashScreenAnimationDuration">300</item>
-        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
+
+        <!-- Transparent system bars + no scrims / no force dark. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:forceDarkAllowed">false</item>
