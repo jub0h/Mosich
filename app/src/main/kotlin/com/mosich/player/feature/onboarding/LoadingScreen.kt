@@ -35,19 +35,16 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
-import com.mosich.player.feature.onboarding.components.FloatingIconsBackground
 import com.mosich.player.feature.onboarding.components.TypewriterText
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+
 /**
- * Loading screen of the splash (subsequent launches).
+ * Loading screen of the onboarding (subsequent launches).
  *
  * Design:
- * - Floating-icon background (same component and colors as the welcome
- *   screen) behind all content.
  * - Official app logo (ic_app_logo), 160dp, horizontally centered and
- *   placed right above the text. Rendered WITHOUT tint to preserve its
- *   original colors (red background #C1121F and white symbol).
+ *   placed right above the text, rendered WITHOUT tint.
  * - Below the logo (10dp apart), typewriter-effect text: line 1 is the
  *   app name (bold displaySmall) and line 2 is the localized tagline
  *   (italic titleMedium).
@@ -55,8 +52,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  *   Alignment.Center, leaving the logo above the center and the text
  *   below it, with the logo immediately on top of the text.
  * - Three loading dots horizontally centered right above the navigation
- *   bar (without drawing over it), with the usual animation and colors
- *   (onBackground in all themes).
+ *   bar (without drawing over it).
+ *
+ * Background: this screen is TRANSPARENT. The animated typography backdrop is
+ * drawn once by OnboardingActivity behind every phase, so it keeps running
+ * while the library is scanned.
  *
  * Transition:
  * - Double-condition logic: [onReady] is called only when the MediaStore
@@ -85,13 +85,9 @@ fun LoadingScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(MosichTheme.colors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // z-order 1: floating icons distributed across the whole screen
-        FloatingIconsBackground()
-
-        // z-order 2: logo + typed text, centered as a group
+        // Logo + typed text, centered as a group
         // (logo right above the text, 10dp apart)
         Column(
             modifier = Modifier.align(Alignment.Center),
@@ -100,8 +96,7 @@ fun LoadingScreen(
             Icon(
                 painter = painterResource(R.drawable.ic_app_logo),
                 contentDescription = null,
-                // No tint: the logo's original colors are preserved
-                // (red background #C1121F and white symbol).
+                // No tint: the logo's original colors are preserved.
                 tint = Color.Unspecified,
                 modifier = Modifier.size(160.dp)
             )
@@ -123,8 +118,8 @@ fun LoadingScreen(
             )
         }
 
-        // z-order 3: loading dots at the bottom, centered and right above
-        // the navigation bar (safeDrawing already excludes that area).
+        // Loading dots at the bottom, centered and right above the
+        // navigation bar (safeDrawing already excludes that area).
         LoadingDots(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -135,8 +130,7 @@ fun LoadingScreen(
 
 /**
  * Three dots with a looping light sweep, theme-dependent.
- * The same color slot (onBackground) is used in all 3 themes,
- * as originally defined.
+ * The primary text token is used in all 3 themes.
  */
 @Composable
 private fun LoadingDots(modifier: Modifier = Modifier) {

@@ -115,4 +115,13 @@
     <string name="audio_processing_rb_unavailable">Rubber Band: unavailable (using ScaleTempo2)</string>
     <string name="audio_processing_rb_unknown">Rubber Band: checking…</string>
     <string name="audio_processing_reset">Reset tempo and pitch</string>
+    <!-- Decorative words of the onboarding animated backdrop -->
+    <string-array name="onboarding_backdrop_words">
+        <item>MOSICH</item>
+        <item>MUSIC</item>
+        <item>LOCAL</item>
+        <item>AD-FREE</item>
+        <item>YOURS</item>
+        <item>FREE</item>
+    </string-array>
 </resources>

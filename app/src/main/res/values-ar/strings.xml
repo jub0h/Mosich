@@ -115,4 +115,13 @@
     <string name="audio_processing_rb_unavailable">Rubber Band: غير متاح (يتم استخدام ScaleTempo2)</string>
     <string name="audio_processing_rb_unknown">Rubber Band: جارٍ التحقق…</string>
     <string name="audio_processing_reset">إعادة ضبط السرعة وطبقة الصوت</string>
+    <!-- Decorative words of the onboarding animated backdrop -->
+    <string-array name="onboarding_backdrop_words">
+        <item>MOSICH</item>
+        <item>موسيقاك</item>
+        <item>محلية</item>
+        <item>بدون إعلانات</item>
+        <item>حرة</item>
+        <item>مفتوحة</item>
+    </string-array>
 </resources>

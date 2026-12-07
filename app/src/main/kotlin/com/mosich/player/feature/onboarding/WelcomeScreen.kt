@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosich.player.R
 import com.mosich.player.feature.onboarding.components.CapsuleButton
-import com.mosich.player.feature.onboarding.components.FloatingIconsBackground
 import kotlinx.coroutines.delay
 
 /**
@@ -66,14 +65,12 @@ private data class FeatureSpec(
 )
 
 /**
- * Welcome screen of the splash (first install only).
+ * Welcome screen of the onboarding (first install only).
  *
- * Redesigned layout with vertical centering:
- * - Floating-icon background (5 unique giant icons distributed with
- *   non-collision logic).
+ * Layout with vertical centering:
  * - App logo (ic_app_logo with its original colors preserved).
- * - Two-tone title ("Open" in text.primary, "Player" in text.secondary).
- * - Bold tagline (e.g. "Your music, your way.").
+ * - Two-tone title.
+ * - Bold tagline.
  * - Two-line description with a bounded width for an elegant wrap.
  * - Row of 4 features with vertical separators (local music, no ads,
  *   open source, customizable).
@@ -86,17 +83,15 @@ private data class FeatureSpec(
  * - Features (delay 800ms)
  * - Start button (delay 1000ms)
  *
- * Z-order (back to front):
- * 1. Solid background
- * 2. Floating icons (behind the content)
- * 3. Centered main content (logo, texts, features, button)
+ * Background: this screen is TRANSPARENT. The animated typography backdrop is
+ * drawn once by OnboardingActivity behind every phase, so it keeps running
+ * while the content changes. This screen must not paint its own background.
  *
  * The "Start" capsule automatically adapts to the theme through the
  * semantic slots of the colorScheme.
  */
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
-    val backgroundColor = MosichTheme.colors.bg
     val highContrastColor = MosichTheme.colors.text.primary
     val secondaryColor = MosichTheme.colors.text.secondary
     val separatorColor = MosichTheme.colors.border.deco.bg
@@ -139,14 +134,10 @@ fun WelcomeScreen(onStart: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(backgroundColor)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // z-order 1: giant floating icons distributed across the screen
-        FloatingIconsBackground()
-
-        // z-order 2: centered main content with a safety scroll for short
-        // screens (content is never cut off)
+        // Centered main content with a safety scroll for short screens
+        // (content is never cut off)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -170,7 +161,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Spacer(Modifier.height(24.dp))
 
-            // Two-tone title ("Open" / "Player")
+            // Two-tone title
             AnimatedVisibility(
                 visible = showTitle,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))

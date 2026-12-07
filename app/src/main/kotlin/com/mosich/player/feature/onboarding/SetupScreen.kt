@@ -100,7 +100,7 @@ private val finishButtonSpacing = 7.dp
 private const val finishButtonAnimDuration = 300
 
 /**
- * Initial setup screen of the Splash.
+ * Initial setup screen of the onboarding.
  *
  * - Permission cards according to API level (see [PermissionHandler]),
  *   grouped in a joined panel: the first rounds top, the last rounds
@@ -125,15 +125,16 @@ private const val finishButtonAnimDuration = 300
  * - Scroll position is preserved when changing language (recreate)
  *   via rememberSaveable with ScrollState.Saver, preventing content
  *   from jumping to the first title after the change.
- * - The background uses the theme's semantic color so it changes
- *   when switching between light and dark.
  *
- * Section titles and the shield icon use inverseOnSurface
- * (text.primary of the active theme). Subtitles and card bodies use
- * onSurfaceVariant. The "Finish" capsule automatically adapts to the
- * theme via the colorScheme semantic slots (surfaceVariant, scrim,
- * inverseOnSurface), so this screen does not need to receive the
- * active theme as a parameter.
+ * Background: this screen is TRANSPARENT. The animated typography backdrop is
+ * drawn once by OnboardingActivity behind every phase. Only the top fade
+ * gradient paints the background color, so scrolled content dissolves instead
+ * of being cut abruptly.
+ *
+ * Section titles and the shield icon use text.primary of the active theme.
+ * Subtitles and card bodies use the secondary text token. The "Finish" capsule
+ * adapts to the theme via the colorScheme semantic slots, so this screen does
+ * not need to receive the active theme as a parameter.
  */
 @Composable
 fun SetupScreen(
@@ -259,7 +260,6 @@ fun SetupScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(backgroundColor)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         // Layer 1: scrollable content

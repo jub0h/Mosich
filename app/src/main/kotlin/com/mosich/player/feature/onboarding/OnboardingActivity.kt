@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.mosich.player.feature.main.MainActivity
 import com.mosich.player.core.datastore.AppPreferences
 import com.mosich.player.core.locale.LocaleManager
@@ -27,6 +30,7 @@ import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.core.designsystem.configureEdgeToEdge
 import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.core.designsystem.theme.ThemeSwitcherHost
+import com.mosich.player.feature.onboarding.components.OnboardingBackdrop
 import com.mosich.player.feature.onboarding.state.OnboardingPhase
 import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
@@ -43,6 +47,10 @@ import javax.inject.Inject
  *   permission has been revoked.
  * - SCANNING: MediaStore synchronization with no fixed duration; when it
  *   finishes, MainActivity is started.
+ *
+ * Layer order: the animated typography backdrop is a SIBLING of the phase
+ * content, never a child of it. Swapping phases therefore never rebuilds the
+ * backdrop and its animation keeps running uninterrupted.
  *
  * The phase survives recreate() (for example a language change) through the
  * saved instance state, using stable storage keys.
@@ -99,7 +107,12 @@ class OnboardingActivity : ComponentActivity() {
                     scope.launch { preferences.setThemeMode(newTheme) }
                 }
             ) {
-                OnboardingContent()
+                Box(Modifier.fillMaxSize()) {
+                    // Persistent layer: lives outside AnimatedContent so phase
+                    // changes never restart the backdrop animation.
+                    OnboardingBackdrop()
+                    OnboardingContent()
+                }
             }
         }
     }

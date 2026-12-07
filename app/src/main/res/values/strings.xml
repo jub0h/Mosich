@@ -115,4 +115,13 @@
     <string name="audio_processing_rb_unavailable">Rubber Band: no disponible (usando ScaleTempo2)</string>
     <string name="audio_processing_rb_unknown">Rubber Band: comprobando…</string>
     <string name="audio_processing_reset">Restablecer tempo y tono</string>
+    <!-- Decorative words of the onboarding animated backdrop -->
+    <string-array name="onboarding_backdrop_words">
+        <item>MOSICH</item>
+        <item>MÚSICA</item>
+        <item>LOCAL</item>
+        <item>SIN ANUNCIOS</item>
+        <item>TUYA</item>
+        <item>LIBRE</item>
+    </string-array>
 </resources>
