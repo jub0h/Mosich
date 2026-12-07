@@ -141,4 +141,5 @@
     <string name="home_hero_label_from_your_library">من مكتبتك</string>
     <string name="home_hero_label_break_routine">لكسر الروتين</string>
     <string name="home_hero_action_listen">استماع</string>
+    <string name="home_hero_title_format">%1$s - %2$s</string>
 </resources>

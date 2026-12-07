@@ -33,6 +33,7 @@ import com.mosich.player.core.model.Album
 import com.mosich.player.core.model.Song
 import com.mosich.player.feature.tabs.albums.components.AlbumCard
 import com.mosich.player.feature.tabs.home.components.HomeArtistCard
+import com.mosich.player.feature.tabs.home.components.HomeHeroPage
 import com.mosich.player.feature.tabs.home.components.HomeRecentTrackRow
 import com.mosich.player.feature.tabs.home.components.HomeSectionHeader
 import com.mosich.player.feature.tabs.home.components.StatsPanel
@@ -41,12 +42,33 @@ import java.io.File
 /** Same bottom padding as AlbumsScreen (GridBottomPadding). */
 private val HomeBottomPadding = 8.dp
 
+/**
+ * Horizontal insets of the Home sections.
+ *
+ * They live on each item instead of the LazyColumn's content padding so the hero can run edge to
+ * edge while the sections keep their current alignment.
+ */
+private val HomeSectionStartPadding = 24.dp
+private val HomeSectionEndPadding = 20.dp
+
+/** Clearance for the overlaid top action bar, needed only when no hero precedes the statistics. */
+private val HomeTopBarClearance = 51.dp
+
+/**
+ * Home is being redesigned UI-first: the layout lands before the playback wiring, so every Home
+ * action is deliberately inert for now and routed through this single declaration. The wiring
+ * phase replaces these call sites with real callbacks; nothing here is waiting on a hidden
+ * implementation.
+ */
+private val InertAction: () -> Unit = {}
+
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val heroItems by viewModel.heroItems.collectAsStateWithLifecycle()
     val backgroundColor = MosichTheme.colors.bg
     val screenTitleColor = MosichTheme.colors.text.primary
     val titleColor = MosichTheme.colors.text.primary
@@ -66,19 +88,29 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 24.dp,
-                end = 20.dp,
-                top = 0.dp,
-                bottom = HomeBottomPadding
-            ),
+            contentPadding = PaddingValues(bottom = HomeBottomPadding),
             verticalArrangement = Arrangement.spacedBy(28.dp)
         ) {
+            if (heroItems.isNotEmpty()) {
+                item(key = "hero") {
+                    val heroItem = heroItems.first()
+                    HomeHeroPage(
+                        item = heroItem,
+                        coverFile = heroItem.coverPath?.let(viewModel::coverFile),
+                        onActionClick = InertAction
+                    )
+                }
+            }
+
             item(key = "header_stats") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 51.dp)
+                        .padding(
+                            start = HomeSectionStartPadding,
+                            end = HomeSectionEndPadding,
+                            top = if (heroItems.isEmpty()) HomeTopBarClearance else 0.dp
+                        )
                 ) {
                     Text(
                         text = stringResource(R.string.home_screen_placeholder),
@@ -113,7 +145,13 @@ fun HomeScreen(
                 item(key = "recent") {
                     RecentlyPlayedSection(
                         songs = uiState.recentlyPlayed,
-                        coverFileOf = viewModel::coverFile
+                        coverFileOf = viewModel::coverFile,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = HomeSectionStartPadding,
+                                end = HomeSectionEndPadding
+                            )
                     )
                 }
             }
@@ -122,7 +160,13 @@ fun HomeScreen(
                 item(key = "artists") {
                     ArtistsSection(
                         artists = uiState.recentArtists,
-                        artistImageFileOf = viewModel::artistImageFile
+                        artistImageFileOf = viewModel::artistImageFile,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = HomeSectionStartPadding,
+                                end = HomeSectionEndPadding
+                            )
                     )
                 }
             }
@@ -131,7 +175,13 @@ fun HomeScreen(
                 item(key = "albums") {
                     AlbumsGridSection(
                         albums = uiState.recentAlbums,
-                        coverFileOf = viewModel::coverFile
+                        coverFileOf = viewModel::coverFile,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = HomeSectionStartPadding,
+                                end = HomeSectionEndPadding
+                            )
                     )
                 }
             }
@@ -144,7 +194,12 @@ fun HomeScreen(
                         color = MosichTheme.colors.text.secondary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp)
+                            .padding(
+                                start = HomeSectionStartPadding,
+                                end = HomeSectionEndPadding,
+                                top = 32.dp,
+                                bottom = 32.dp
+                            )
                     )
                 }
             }
@@ -155,9 +210,13 @@ fun HomeScreen(
 @Composable
 private fun RecentlyPlayedSection(
     songs: List<Song>,
-    coverFileOf: (String) -> File?
+    coverFileOf: (String) -> File?,
+    modifier: Modifier = Modifier
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         HomeSectionHeader(
             title = stringResource(R.string.home_recently_played),
             showSeeAll = false
@@ -167,8 +226,8 @@ private fun RecentlyPlayedSection(
                 title = song.title,
                 artist = song.artist,
                 coverFile = song.path.takeIf { it.isNotBlank() }?.let { coverFileOf(it) },
-                onClick = { /* TODO: play */ },
-                onMoreClick = { /* TODO: menu */ }
+                onClick = InertAction,
+                onMoreClick = InertAction
             )
         }
     }
@@ -177,13 +236,17 @@ private fun RecentlyPlayedSection(
 @Composable
 private fun ArtistsSection(
     artists: List<String>,
-    artistImageFileOf: (String) -> File?
+    artistImageFileOf: (String) -> File?,
+    modifier: Modifier = Modifier
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         HomeSectionHeader(
             title = stringResource(R.string.home_your_artists),
             showSeeAll = true,
-            onSeeAllClick = { /* TODO: Artists */ }
+            onSeeAllClick = InertAction
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -196,7 +259,7 @@ private fun ArtistsSection(
                 HomeArtistCard(
                     artistName = name,
                     imageFile = artistImageFileOf(name),
-                    onClick = { /* TODO */ }
+                    onClick = InertAction
                 )
             }
         }
@@ -206,13 +269,14 @@ private fun ArtistsSection(
 @Composable
 private fun AlbumsGridSection(
     albums: List<Album>,
-    coverFileOf: (String) -> File?
+    coverFileOf: (String) -> File?,
+    modifier: Modifier = Modifier
 ) {
-    Column {
+    Column(modifier = modifier) {
         HomeSectionHeader(
             title = stringResource(R.string.home_albums),
             showSeeAll = true,
-            onSeeAllClick = { /* TODO: Albums */ }
+            onSeeAllClick = InertAction
         )
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -231,7 +295,7 @@ private fun AlbumsGridSection(
                             year = album.year,
                             trackCount = album.trackCount,
                             coverFile = album.coverPath?.let { coverFileOf(it) },
-                            onClick = { /* TODO: album detail */ },
+                            onClick = InertAction,
                             modifier = Modifier.weight(1f)
                         )
                     }
