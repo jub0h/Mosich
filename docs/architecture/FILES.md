@@ -17,25 +17,25 @@ This document describes the repository structure and the responsibility of each 
 |---|---|
 | `.github/workflows/` | GitHub Actions workflows for Android and native builds. |
 | `app/` | Android application module, Kotlin source, JNI bridge, native runtime libraries and resources. |
-| `branding/` | Source vector artwork and raster exports for the Mossic isotype and horizontal lockups. |
-| `app/src/main/kotlin/.../core/` | Shared application infrastructure: data repositories, database, preferences, design system, locale, models, permissions and utilities. |
-| `app/src/main/kotlin/.../feature/` | Application features, playback, search, onboarding and library screens. |
+| `branding/` | Source vector artwork and raster exports for the Mosich isotype and wordmark. |
+| `app/src/main/kotlin/.../core/` | Shared application infrastructure: data repositories, database, preferences, design system, locale, models, permissions, audio-processing contracts and utilities. |
+| `app/src/main/kotlin/.../feature/` | Application features: main shell, onboarding, playback, search and library tabs. |
 | `app/src/main/jni/` | C/C++ JNI bridge between Kotlin and the embedded libmpv engine. |
-| `third-party/` | Vendored upstream mpv source, Rubber Band Library source and Android build scripts; excluded from this project-owned file inventory. |
+| `third-party/` | Vendored upstream sources (mpv, mpv-android helpers and Rubber Band Library) and Android build scripts; excluded from this project-owned file inventory. Top-level folders only: `mpv-0.42.0/`, `mpv-android/`, `rubberband-4.0.0/`. |
 | `app/src/main/jniLibs/` | Prebuilt native shared libraries packaged for supported Android ABIs. |
 | `app/src/main/res/` | Android drawable, font, launcher, string and theme resources. |
 | `gradle/` | Gradle Wrapper files and centralized dependency version catalog. |
 
 ## Playback engine status
 
-Mossic's active playback backend is **libmpv**, integrated through the project's JNI bridge. The previous BASS Audio Library playback backend has been migrated out of the active playback path.
+Mosich's active playback backend is **libmpv**, integrated through the project's JNI bridge. The previous BASS Audio Library playback backend has been migrated out of the active playback path.
 
 The current integration is organized as follows:
 
 - `app/src/main/kotlin/is/xyz/mpv/MPVLib.kt` exposes the Kotlin-facing JNI API and event/log observer interfaces.
 - `app/src/main/jni/` implements native mpv lifecycle management, commands, property access/observation, event dispatch and logging.
-- `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt` adapts libmpv to the Media3 `Player` contract.
-- `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt` owns the Media3 media-library service/session and coordinates Android playback-service responsibilities.
+- `app/src/main/kotlin/com/mosich/player/feature/playback/engine/MpvPlayerAdapter.kt` adapts libmpv to the Media3 `Player` contract.
+- `app/src/main/kotlin/com/mosich/player/feature/playback/service/PlaybackService.kt` owns the Media3 media-library service/session and coordinates Android playback-service responsibilities.
 
 The maintainer reports that the completed backend migration was validated with runtime tests on a physical Android device. This is a project-status statement supplied by the maintainer; the ZIP itself is a static source snapshot and does not contain those runtime test results.
 
@@ -43,14 +43,19 @@ The maintainer reports that the completed backend migration was validated with r
 
 Tempo, independent pitch and vinyl-style processing are implemented at the engine/preference layer:
 
-- `MpvPlayerAdapter` maps tempo to mpv's `speed` property, independent pitch to mpv's `pitch` property, and vinyl-style mode to disabling `audio-pitch-correction`.
-- `AppPreferences` persists tempo, pitch in semitones and vinyl-mode values.
+- `MpvPlayerAdapter` maps tempo to mpv's `speed` property, independent pitch to mpv's `pitch` property (or to Rubber Band filter commands when that engine is selected), and vinyl-style mode to disabling `audio-pitch-correction`.
+- `AppPreferences` persists tempo, pitch in semitones, vinyl-mode and the selected `AudioProcessingEngine`.
 - `PlaybackService` forwards those persisted values to the engine.
-- No user interface exposes these controls yet; functional audio validation is deferred until the playback-processing UI is implemented.
+- A first audio-processing UI exists (`AudioProcessingSheet`, `AudioProcessingViewModel`) under `core/playback/`.
 
 The native build workflow also builds vendored **Rubber Band Library 4.0.0** before mpv. mpv 0.42.0 detects Rubber Band through pkg-config and compiles its `af_rubberband.c` wrapper when the dependency is available. Rubber Band is built from the committed `third-party/rubberband-4.0.0/` source, not downloaded at build time. The current native prefix uses static dependencies, so no separate `librubberband.so` entry is expected in `app/src/main/jniLibs/`.
 
-Rubber Band is available as native engine capability for the next phase, but the app still uses the scaletempo2-based path by default. An application-level equalizer is not implemented.
+Two processing engines are selectable via `AudioProcessingEngine`:
+
+- `SCALETEMPO2` (default) — mpv's built-in WSOLA scaletempo2 filter (lower CPU cost).
+- `RUBBERBAND_R3` — Rubber Band Library R3 (`engine=finer`) via mpv's rubberband audio filter (higher quality, higher cost). Availability is probed at runtime; the adapter falls back to scaletempo2 when unavailable.
+
+An application-level equalizer is not implemented.
 
 ## Library indexing policy
 
@@ -65,30 +70,30 @@ Rubber Band is available as native engine capability for the next phase, but the
 
 ### `branding/isotype/`
 
-- **`branding/isotype/mossic-isotype.svg`** — Editable vector source for the Mossic standalone isotype.
-- **`branding/isotype/mossic-isotype-p.png`** — Raster export of the standalone Mossic isotype.
+- **`branding/isotype/mosich-isotype-black.svg`** — Editable vector source for the Mosich standalone isotype (dark/black variant).
+- **`branding/isotype/mosich-isotype-black-p.png`** — Raster export of the dark/black Mosich isotype.
+- **`branding/isotype/mosich-isotype-light.svg`** — Editable vector source for the Mosich standalone isotype (light variant).
+- **`branding/isotype/mosich-isotype-light-p.png`** — Raster export of the light Mosich isotype.
 
-### `branding/lockups-horizontal/`
+### `branding/wordmark/`
 
-- **`branding/lockups-horizontal/mossic-lockup-horizontal.svg`** — Editable vector source for the horizontal Mossic logo lockup.
-- **`branding/lockups-horizontal/mossic-lockup-horizontal-p.png`** — Raster export of the horizontal Mossic logo lockup.
-- **`branding/lockups-horizontal/mossic-lockup-horizontal-background.svg`** — Editable vector source for the horizontal lockup variant with its background treatment.
-- **`branding/lockups-horizontal/mossic-lockup-horizontal-background-p.png`** — Raster export of the horizontal lockup variant with its background treatment.
+- **`branding/wordmark/mosich-wordmark-dark.svg`** — Editable vector source for the horizontal Mosich wordmark (dark variant).
+- **`branding/wordmark/mosich-wordmark-light.svg`** — Editable vector source for the horizontal Mosich wordmark (light variant).
 
 ### Repository root
 
 - **`.gitignore`** — Lists files and directories that Git should leave untracked.
-- **`LICENSE`** — Contains the project license terms.
-- **`README.md`** — Introduces Mossic, explains its purpose, features, setup, build requirements and project usage.
-- **`build.gradle.kts`** — Configures build gradle for the Gradle build, dependency catalog or project build environment.
-- **`gradle.properties`** — Configures gradle for the Gradle build, dependency catalog or project build environment.
-- **`gradlew`** — Gradle Wrapper launcher script for this operating system.
-- **`gradlew.bat`** — Gradle Wrapper launcher script for this operating system.
-- **`settings.gradle.kts`** — Configures settings gradle for the Gradle build, dependency catalog or project build environment.
+- **`LICENSE`** — Contains the project license terms (GPL-3.0).
+- **`README.md`** — Introduces Mosich, explains its purpose, features, setup, build requirements and project usage.
+- **`build.gradle.kts`** — Root Gradle build script for the project.
+- **`gradle.properties`** — Gradle properties for the build environment.
+- **`gradlew`** — Gradle Wrapper launcher script for Unix-like systems.
+- **`gradlew.bat`** — Gradle Wrapper launcher script for Windows.
+- **`settings.gradle.kts`** — Gradle settings script that includes the application module and configures the dependency catalog.
 
 ### `app/`
 
-- **`app/build.gradle.kts`** — Configures build gradle for the Gradle build, dependency catalog or project build environment.
+- **`app/build.gradle.kts`** — Application-module Gradle build script (dependencies, native packaging, Compose, Room, Media3, etc.).
 - **`app/proguard-rules.pro`** — Contains R8/ProGuard rules applied during optimized Android builds.
 
 ### `app/keystore/`
@@ -115,331 +120,317 @@ Rubber Band is available as native engine capability for the next phase, but the
 
 ### `app/src/main/jniLibs/arm64-v8a/`
 
-- **`app/src/main/jniLibs/arm64-v8a/libavcodec.so`** — Bundled native shared library `libavcodec.so` for the `arm64-v8a` ABI; provides the avcodec runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libavdevice.so`** — Bundled native shared library `libavdevice.so` for the `arm64-v8a` ABI; provides the avdevice runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libavfilter.so`** — Bundled native shared library `libavfilter.so` for the `arm64-v8a` ABI; provides the avfilter runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libavformat.so`** — Bundled native shared library `libavformat.so` for the `arm64-v8a` ABI; provides the avformat runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libavutil.so`** — Bundled native shared library `libavutil.so` for the `arm64-v8a` ABI; provides the avutil runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libc++_shared.so`** — Bundled native shared library `libc++_shared.so` for the `arm64-v8a` ABI; provides the c++_shared runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `arm64-v8a` ABI; provides the mpv runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libplayer.so`** — Bundled native shared library `libplayer.so` for the `arm64-v8a` ABI; provides the player runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libswresample.so`** — Bundled native shared library `libswresample.so` for the `arm64-v8a` ABI; provides the swresample runtime component used by the application.
-- **`app/src/main/jniLibs/arm64-v8a/libswscale.so`** — Bundled native shared library `libswscale.so` for the `arm64-v8a` ABI; provides the swscale runtime component used by the application.
+- **`app/src/main/jniLibs/arm64-v8a/libavcodec.so`** — Bundled native shared library `libavcodec.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libavdevice.so`** — Bundled native shared library `libavdevice.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libavfilter.so`** — Bundled native shared library `libavfilter.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libavformat.so`** — Bundled native shared library `libavformat.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libavutil.so`** — Bundled native shared library `libavutil.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libc++_shared.so`** — Bundled native shared library `libc++_shared.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `arm64-v8a` ABI (libmpv runtime).
+- **`app/src/main/jniLibs/arm64-v8a/libplayer.so`** — Bundled native shared library `libplayer.so` for the `arm64-v8a` ABI (project JNI bridge).
+- **`app/src/main/jniLibs/arm64-v8a/libswresample.so`** — Bundled native shared library `libswresample.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libswscale.so`** — Bundled native shared library `libswscale.so` for the `arm64-v8a` ABI.
 
 ### `app/src/main/jniLibs/armeabi-v7a/`
 
-- **`app/src/main/jniLibs/armeabi-v7a/libavcodec.so`** — Bundled native shared library `libavcodec.so` for the `armeabi-v7a` ABI; provides the avcodec runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libavdevice.so`** — Bundled native shared library `libavdevice.so` for the `armeabi-v7a` ABI; provides the avdevice runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libavfilter.so`** — Bundled native shared library `libavfilter.so` for the `armeabi-v7a` ABI; provides the avfilter runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libavformat.so`** — Bundled native shared library `libavformat.so` for the `armeabi-v7a` ABI; provides the avformat runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libavutil.so`** — Bundled native shared library `libavutil.so` for the `armeabi-v7a` ABI; provides the avutil runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libc++_shared.so`** — Bundled native shared library `libc++_shared.so` for the `armeabi-v7a` ABI; provides the c++_shared runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `armeabi-v7a` ABI; provides the mpv runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libplayer.so`** — Bundled native shared library `libplayer.so` for the `armeabi-v7a` ABI; provides the player runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libswresample.so`** — Bundled native shared library `libswresample.so` for the `armeabi-v7a` ABI; provides the swresample runtime component used by the application.
-- **`app/src/main/jniLibs/armeabi-v7a/libswscale.so`** — Bundled native shared library `libswscale.so` for the `armeabi-v7a` ABI; provides the swscale runtime component used by the application.
+- **`app/src/main/jniLibs/armeabi-v7a/libavcodec.so`** — Bundled native shared library `libavcodec.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libavdevice.so`** — Bundled native shared library `libavdevice.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libavfilter.so`** — Bundled native shared library `libavfilter.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libavformat.so`** — Bundled native shared library `libavformat.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libavutil.so`** — Bundled native shared library `libavutil.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libc++_shared.so`** — Bundled native shared library `libc++_shared.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `armeabi-v7a` ABI (libmpv runtime).
+- **`app/src/main/jniLibs/armeabi-v7a/libplayer.so`** — Bundled native shared library `libplayer.so` for the `armeabi-v7a` ABI (project JNI bridge).
+- **`app/src/main/jniLibs/armeabi-v7a/libswresample.so`** — Bundled native shared library `libswresample.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libswscale.so`** — Bundled native shared library `libswscale.so` for the `armeabi-v7a` ABI.
 
-### `app/src/main/kotlin/github/boludohh/mossic/`
+### `app/src/main/kotlin/com/mosich/player/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/TwedMusicApp.kt`** — Defines the Android Application entry point and process-level application initialization.
+- **`app/src/main/kotlin/com/mosich/player/MosichApp.kt`** — Application class; initializes dependency injection, locale and global app state.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/data/remote/`
+### `app/src/main/kotlin/com/mosich/player/core/data/remote/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/remote/DeezerClient.kt`** — Encapsulates remote Deezer requests used to retrieve artist-related information.
+- **`app/src/main/kotlin/com/mosich/player/core/data/remote/DeezerClient.kt`** — HTTP client used to fetch artist images from Deezer.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/data/repository/`
+### `app/src/main/kotlin/com/mosich/player/core/data/repository/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/ArtistImageRepository.kt`** — Provides access to locally cached artist images and their retrieval/storage operations.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/AudioRepository.kt`** — Coordinates access to the device audio library and synchronization of indexed tracks, applying the minimum-duration indexing policy.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/CoverRepository.kt`** — Extracts and manages cached album/track cover artwork.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/PlaybackHistoryRepository.kt`** — Provides persistence access for playback history and listening records.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/data/repository/PlaylistRepository.kt`** — Provides data operations for persisted playlists and their tracks.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/ArtistImageRepository.kt`** — Resolves and caches remote artist images.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/AudioRepository.kt`** — Indexes local music via MediaStore, applies the duration gate and exposes the library.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/CoverRepository.kt`** — Extracts and caches embedded album artwork.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/PlaybackHistoryRepository.kt`** — Persists and queries playback history and play statistics.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/PlaylistRepository.kt`** — Manages user playlists and their song membership.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/database/`
+### `app/src/main/kotlin/com/mosich/player/core/database/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/AppDatabase.kt`** — Defines the Room database and registers its entities and DAOs.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/ArtistDao.kt`** — Implements the ArtistDao component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/ArtistEntity.kt`** — Implements the ArtistEntity component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/PlayStatsDao.kt`** — Implements the PlayStatsDao component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/PlayStatsEntity.kt`** — Implements the PlayStatsEntity component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/PlaylistDao.kt`** — Implements the PlaylistDao component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/PlaylistEntity.kt`** — Implements the PlaylistEntity component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/PlaylistSongEntity.kt`** — Implements the PlaylistSongEntity component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/SongDao.kt`** — Implements the SongDao component in the database area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/database/SongEntity.kt`** — Implements the SongEntity component in the database area of the application.
+- **`app/src/main/kotlin/com/mosich/player/core/database/AppDatabase.kt`** — Room database definition and version.
+- **`app/src/main/kotlin/com/mosich/player/core/database/ArtistDao.kt`** — Data-access object for artist entities.
+- **`app/src/main/kotlin/com/mosich/player/core/database/ArtistEntity.kt`** — Room entity for artists.
+- **`app/src/main/kotlin/com/mosich/player/core/database/PlayStatsDao.kt`** — Data-access object for play statistics.
+- **`app/src/main/kotlin/com/mosich/player/core/database/PlayStatsEntity.kt`** — Room entity for play statistics.
+- **`app/src/main/kotlin/com/mosich/player/core/database/PlaylistDao.kt`** — Data-access object for playlists.
+- **`app/src/main/kotlin/com/mosich/player/core/database/PlaylistEntity.kt`** — Room entity for playlists.
+- **`app/src/main/kotlin/com/mosich/player/core/database/PlaylistSongEntity.kt`** — Room entity for playlist–song membership.
+- **`app/src/main/kotlin/com/mosich/player/core/database/SongDao.kt`** — Data-access object for songs.
+- **`app/src/main/kotlin/com/mosich/player/core/database/SongEntity.kt`** — Room entity for songs.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/datastore/`
+### `app/src/main/kotlin/com/mosich/player/core/datastore/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/datastore/AppPreferences.kt`** — Stores and exposes application preferences through DataStore, including setup state, theme, language, last-scan timestamp and playback audio-processing settings.
+- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — DataStore-backed preferences (theme, locale, tempo, pitch, vinyl mode, audio-processing engine, etc.).
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/designsystem/`
+### `app/src/main/kotlin/com/mosich/player/core/designsystem/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/EdgeToEdge.kt`** — Implements the EdgeToEdge component in the designsystem area of the application.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/EdgeToEdge.kt`** — Edge-to-edge window configuration helpers.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/PlaylistRow.kt`** — Shared playlist row composable.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/TrackRow.kt`** — Shared track row composable.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt`** — Color tokens.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt`** — Mosich-specific color palette.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt`** — Material 3 theme definition.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeMode.kt`** — Theme mode enumeration (light / dark / system).
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeSwitcher.kt`** — Theme switching helpers.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt`** — Typography definitions (IBM Plex Sans).
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/designsystem/components/`
+### `app/src/main/kotlin/com/mosich/player/core/locale/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/components/PlaylistRow.kt`** — Implements the PlaylistRow component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/components/TrackRow.kt`** — Implements the TrackRow component in the components area of the application.
+- **`app/src/main/kotlin/com/mosich/player/core/locale/LocaleEntryPoint.kt`** — Entry point for locale-related dependency injection.
+- **`app/src/main/kotlin/com/mosich/player/core/locale/LocaleManager.kt`** — Manages application locale (Spanish, English, Arabic with RTL support).
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/`
+### `app/src/main/kotlin/com/mosich/player/core/model/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/Color.kt`** — Implements the Color component in the theme area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/MossicColors.kt`** — Implements the MossicColors component in the theme area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/Theme.kt`** — Implements the Theme component in the theme area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/ThemeMode.kt`** — Implements the ThemeMode component in the theme area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/ThemeSwitcher.kt`** — Implements the ThemeSwitcher component in the theme area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/designsystem/theme/Type.kt`** — Implements the Type component in the theme area of the application.
+- **`app/src/main/kotlin/com/mosich/player/core/model/Album.kt`** — Domain model for albums.
+- **`app/src/main/kotlin/com/mosich/player/core/model/Playlist.kt`** — Domain model for playlists.
+- **`app/src/main/kotlin/com/mosich/player/core/model/Song.kt`** — Domain model for songs.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/locale/`
+### `app/src/main/kotlin/com/mosich/player/core/permissions/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/locale/LocaleEntryPoint.kt`** — Implements the LocaleEntryPoint component in the locale area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/locale/LocaleManager.kt`** — Resolves the selected locale, applies Android configuration and handles RTL layout direction.
+- **`app/src/main/kotlin/com/mosich/player/core/permissions/PermissionHandler.kt`** — Handles runtime permission requests (audio, notifications).
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/model/`
+### `app/src/main/kotlin/com/mosich/player/core/playback/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/model/Album.kt`** — Defines the domain model representing a music album.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/model/Playlist.kt`** — Defines the domain model representing a playlist and its contents.
-- **`app/src/main/kotlin/github/boludohh/mossic/core/model/Song.kt`** — Defines the domain model for a music track and its metadata.
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingEngine.kt`** — Enum of selectable tempo/pitch engines (`SCALETEMPO2`, `RUBBERBAND_R3`) with stable storage keys.
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingSheet.kt`** — Bottom-sheet UI for audio-processing controls.
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingStatus.kt`** — Status model for the audio-processing layer.
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingViewModel.kt`** — ViewModel that drives the audio-processing sheet and persists user choices.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/permissions/`
+### `app/src/main/kotlin/com/mosich/player/core/util/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/permissions/PermissionHandler.kt`** — Centralizes checks and requests for the Android permissions required by Mossic.
+- **`app/src/main/kotlin/com/mosich/player/core/util/FileDescriptorHelper.kt`** — Helpers for obtaining file descriptors from content URIs for native playback.
 
-### `app/src/main/kotlin/github/boludohh/mossic/core/util/`
+### `app/src/main/kotlin/com/mosich/player/di/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/core/util/FileDescriptorHelper.kt`** — Provides scoped helpers for opening files as file descriptors and safely using them.
+- **`app/src/main/kotlin/com/mosich/player/di/DatabaseModule.kt`** — Hilt/Dagger module that provides the Room database and DAOs.
 
-### `app/src/main/kotlin/github/boludohh/mossic/di/`
+### `app/src/main/kotlin/com/mosich/player/feature/main/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/di/DatabaseModule.kt`** — Provides database dependencies to the dependency-injection graph.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/MainActivity.kt`** — Main activity that hosts the Compose navigation shell.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt`** — Root Compose screen with bottom navigation and content slots.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt`** — Enumeration of the bottom-navigation tabs.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/components/BottomNavigationPanel.kt`** — Bottom navigation bar composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/components/TopActionBar.kt`** — Top action bar composable.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/main/`
+### `app/src/main/kotlin/com/mosich/player/feature/onboarding/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/main/MainActivity.kt`** — Hosts the main application activity and its Compose content.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/main/MainScreen.kt`** — Composes the main app shell, navigation destinations and shared playback UI.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/main/NavTab.kt`** — Defines the main navigation destinations/tabs.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingScreen.kt`** — Loading screen shown while the library is indexed.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingViewModel.kt`** — ViewModel for the loading/indexing phase.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/OnboardingActivity.kt`** — Activity that hosts the onboarding flow.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupScreen.kt`** — Setup screen (permissions, initial preferences).
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupViewModel.kt`** — ViewModel for the setup screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/WelcomeScreen.kt`** — Welcome screen of the onboarding flow.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/CapsuleButton.kt`** — Capsule-style button used in onboarding.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/OnboardingBackdrop.kt`** — Backdrop visual for onboarding screens.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/SetupCard.kt`** — Card component used on the setup screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/TypewriterText.kt`** — Typewriter-style text animation composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/state/OnboardingPhase.kt`** — Enumeration of onboarding phases.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/main/components/`
+### `app/src/main/kotlin/com/mosich/player/feature/playback/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/main/components/BottomNavigationPanel.kt`** — Implements the BottomNavigationPanel component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/main/components/TopActionBar.kt`** — Implements the TopActionBar component in the components area of the application.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/PlaybackController.kt`** — High-level controller that coordinates playback actions with the service and UI.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/SongMediaItems.kt`** — Helpers that convert domain songs into Media3 `MediaItem`s.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapter that implements the Media3 `Player` contract on top of libmpv (including tempo, pitch, vinyl mode and engine selection).
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/service/PlaybackService.kt`** — Media3 media-library service/session that owns background playback.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/MiniPlayer.kt`** — Compact mini-player composable shown above the bottom navigation.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingScreen.kt`** — Full now-playing screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/PlayerViewModel.kt`** — ViewModel that exposes playback state and commands to the UI.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/`
+### `app/src/main/kotlin/com/mosich/player/feature/search/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/LoadingScreen.kt`** — Implements the LoadingScreen component in the onboarding area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/LoadingViewModel.kt`** — Implements the LoadingViewModel component in the onboarding area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/OnboardingActivity.kt`** — Implements the OnboardingActivity component in the onboarding area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/SetupScreen.kt`** — Implements the SetupScreen component in the onboarding area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/SetupViewModel.kt`** — Implements the SetupViewModel component in the onboarding area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/WelcomeScreen.kt`** — Implements the WelcomeScreen component in the onboarding area of the application.
+- **`app/src/main/kotlin/com/mosich/player/feature/search/SearchScreen.kt`** — Search screen composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/search/SearchViewModel.kt`** — ViewModel that powers search queries against the local library.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/components/`
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/albums/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/components/CapsuleButton.kt`** — Implements the CapsuleButton component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/components/FloatingIconsBackground.kt`** — Implements the FloatingIconsBackground component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/components/SetupCard.kt`** — Implements the SetupCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/onboarding/components/TypewriterText.kt`** — Implements the TypewriterText component in the components area of the application.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumDetailScreen.kt`** — Album detail screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumsScreen.kt`** — Albums list screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumsViewModel.kt`** — ViewModel for the albums tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumCard.kt`** — Album card composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumDetailTopBar.kt`** — Top bar for the album detail screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumDetailTrackRow.kt`** — Track row used inside album detail.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumHeroCard.kt`** — Hero card for album detail.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/`
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/artists/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/PlaybackController.kt`** — Connects the app to the Media3 MediaController and exposes playback state and controls to the UI layer.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/SongMediaItems.kt`** — Converts Mossic song models into Media3 MediaItem instances and carries the metadata needed by the playback session.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/ArtistsScreen.kt`** — Artists list screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/ArtistsViewModel.kt`** — ViewModel for the artists tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/components/ArtistCircle.kt`** — Circular artist avatar composable.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/`
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/home/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapts the native libmpv playback engine to Media3's `Player`/`SimpleBasePlayer` contract, translates engine state/events for the Android media session and maps audio-processing settings onto mpv properties.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeScreen.kt`** — Home tab screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeViewModel.kt`** — ViewModel for the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeAlbumCard.kt`** — Album card used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeArtistCard.kt`** — Artist card used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeRecentTrackRow.kt`** — Recent-track row used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeSectionHeader.kt`** — Section header used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeTrackCard.kt`** — Track card used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/PlaylistCard.kt`** — Playlist card used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ResumeCard.kt`** — “Resume listening” card.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ShuffleAllButton.kt`** — Shuffle-all-library button.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/StatsPanel.kt`** — Playback-statistics panel.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/`
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/service/PlaybackService.kt`** — Hosts the media playback session/service, owns the player adapter, coordinates playback-related service behavior and forwards persisted audio-processing settings to the engine.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/PlaylistScreen.kt`** — Playlists tab screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/PlaylistViewModel.kt`** — ViewModel for the playlists tab.
 
-### `app/src/main/kotlin/github/boludohh/mossic/feature/playback/ui/`
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/`
 
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/ui/MiniPlayer.kt`** — Implements the compact playback surface displayed within the main app navigation.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/ui/NowPlayingScreen.kt`** — Implements the full Now Playing interface and its playback controls and progress presentation.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/playback/ui/PlayerViewModel.kt`** — Combines playback controller state and related data into the UI state consumed by playback screens.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/search/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/search/SearchScreen.kt`** — Implements the search interface for the local music library.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/search/SearchViewModel.kt`** — Manages search query state and search results for the search feature.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/AlbumDetailScreen.kt`** — Implements the AlbumDetailScreen component in the albums area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/AlbumsScreen.kt`** — Implements the AlbumsScreen component in the albums area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/AlbumsViewModel.kt`** — Implements the AlbumsViewModel component in the albums area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/components/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/components/AlbumCard.kt`** — Implements the AlbumCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/components/AlbumDetailTopBar.kt`** — Implements the AlbumDetailTopBar component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/components/AlbumDetailTrackRow.kt`** — Implements the AlbumDetailTrackRow component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/albums/components/AlbumHeroCard.kt`** — Implements the AlbumHeroCard component in the components area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/artists/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/artists/ArtistsScreen.kt`** — Implements the ArtistsScreen component in the artists area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/artists/ArtistsViewModel.kt`** — Implements the ArtistsViewModel component in the artists area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/artists/components/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/artists/components/ArtistCircle.kt`** — Implements the ArtistCircle component in the components area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/HomeScreen.kt`** — Implements the HomeScreen component in the home area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/HomeViewModel.kt`** — Implements the HomeViewModel component in the home area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/HomeAlbumCard.kt`** — Implements the HomeAlbumCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/HomeArtistCard.kt`** — Implements the HomeArtistCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/HomeRecentTrackRow.kt`** — Implements the HomeRecentTrackRow component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/HomeSectionHeader.kt`** — Implements the HomeSectionHeader component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/HomeTrackCard.kt`** — Implements the HomeTrackCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/PlaylistCard.kt`** — Implements the PlaylistCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/ResumeCard.kt`** — Implements the ResumeCard component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/ShuffleAllButton.kt`** — Implements the ShuffleAllButton component in the components area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/home/components/StatsPanel.kt`** — Implements the StatsPanel component in the components area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/playlist/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/playlist/PlaylistScreen.kt`** — Implements the PlaylistScreen component in the playlist area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/playlist/PlaylistViewModel.kt`** — Implements the PlaylistViewModel component in the playlist area of the application.
-
-### `app/src/main/kotlin/github/boludohh/mossic/feature/tabs/tracks/`
-
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/tracks/TracksScreen.kt`** — Implements the TracksScreen component in the tracks area of the application.
-- **`app/src/main/kotlin/github/boludohh/mossic/feature/tabs/tracks/TracksViewModel.kt`** — Implements the TracksViewModel component in the tracks area of the application.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Tracks tab screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel for the tracks tab.
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
-- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Loads the `mpv` and `player` native libraries and declares the Kotlin-facing JNI API for mpv lifecycle, commands, typed properties, property observation, events and log callbacks.
+- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Kotlin-facing JNI API for libmpv (lifecycle, commands, properties, observers).
+
+### `app/src/main/res/drawable-night/`
+
+- **`app/src/main/res/drawable-night/ic_mosich_splash.xml`** — Night-mode splash isotype drawable.
 
 ### `app/src/main/res/drawable/`
 
-- **`app/src/main/res/drawable/ic_album_filled.xml`** — Android vector/adaptive icon resource used for the album filled visual asset.
-- **`app/src/main/res/drawable/ic_album_outline.xml`** — Android vector/adaptive icon resource used for the album outline visual asset.
-- **`app/src/main/res/drawable/ic_app_logo.xml`** — Android vector/adaptive icon resource used for the app logo visual asset.
-- **`app/src/main/res/drawable/ic_arrow_back_ios.xml`** — Android vector/adaptive icon resource used for the arrow back ios visual asset.
-- **`app/src/main/res/drawable/ic_arrow_forward_ios.xml`** — Android vector/adaptive icon resource used for the arrow forward ios visual asset.
-- **`app/src/main/res/drawable/ic_artist_filled.xml`** — Android vector/adaptive icon resource used for the artist filled visual asset.
-- **`app/src/main/res/drawable/ic_artist_outline.xml`** — Android vector/adaptive icon resource used for the artist outline visual asset.
-- **`app/src/main/res/drawable/ic_battery_full.xml`** — Android vector/adaptive icon resource used for the battery full visual asset.
-- **`app/src/main/res/drawable/ic_block_outline.xml`** — Android vector/adaptive icon resource used for the block outline visual asset.
-- **`app/src/main/res/drawable/ic_bluetooth.xml`** — Android vector/adaptive icon resource used for the bluetooth visual asset.
-- **`app/src/main/res/drawable/ic_brightness3_filled.xml`** — Android vector/adaptive icon resource used for the brightness3 filled visual asset.
-- **`app/src/main/res/drawable/ic_cancel_filled.xml`** — Android vector/adaptive icon resource used for the cancel filled visual asset.
-- **`app/src/main/res/drawable/ic_check.xml`** — Android vector/adaptive icon resource used for the check visual asset.
-- **`app/src/main/res/drawable/ic_check_circle_filled.xml`** — Android vector/adaptive icon resource used for the check circle filled visual asset.
-- **`app/src/main/res/drawable/ic_chevron_left.xml`** — Android vector/adaptive icon resource used for the chevron left visual asset.
-- **`app/src/main/res/drawable/ic_chevron_right.xml`** — Android vector/adaptive icon resource used for the chevron right visual asset.
-- **`app/src/main/res/drawable/ic_circle_filled.xml`** — Android vector/adaptive icon resource used for the circle filled visual asset.
-- **`app/src/main/res/drawable/ic_code.xml`** — Android vector/adaptive icon resource used for the code visual asset.
-- **`app/src/main/res/drawable/ic_dark_mode_filled.xml`** — Android vector/adaptive icon resource used for the dark mode filled visual asset.
-- **`app/src/main/res/drawable/ic_earbud2_filled.xml`** — Android vector/adaptive icon resource used for the earbud2 filled visual asset.
-- **`app/src/main/res/drawable/ic_edit_audio.xml`** — Android vector/adaptive icon resource used for the edit audio visual asset.
-- **`app/src/main/res/drawable/ic_equalizer.xml`** — Android vector/adaptive icon resource used for the equalizer visual asset.
-- **`app/src/main/res/drawable/ic_favorite_filled.xml`** — Android vector/adaptive icon resource used for the favorite filled visual asset.
-- **`app/src/main/res/drawable/ic_favorite_outline.xml`** — Android vector/adaptive icon resource used for the favorite outline visual asset.
-- **`app/src/main/res/drawable/ic_folder_filled.xml`** — Android vector/adaptive icon resource used for the folder filled visual asset.
-- **`app/src/main/res/drawable/ic_headphones_filled.xml`** — Android vector/adaptive icon resource used for the headphones filled visual asset.
-- **`app/src/main/res/drawable/ic_home_filled.xml`** — Android vector/adaptive icon resource used for the home filled visual asset.
-- **`app/src/main/res/drawable/ic_home_outline.xml`** — Android vector/adaptive icon resource used for the home outline visual asset.
-- **`app/src/main/res/drawable/ic_info_filled.xml`** — Android vector/adaptive icon resource used for the info filled visual asset.
-- **`app/src/main/res/drawable/ic_language.xml`** — Android vector/adaptive icon resource used for the language visual asset.
-- **`app/src/main/res/drawable/ic_launcher_background.xml`** — Android vector/adaptive icon resource used for the launcher background visual asset.
-- **`app/src/main/res/drawable/ic_launcher_foreground.xml`** — Android vector/adaptive icon resource used for the launcher foreground visual asset.
-- **`app/src/main/res/drawable/ic_light_mode_filled.xml`** — Android vector/adaptive icon resource used for the light mode filled visual asset.
-- **`app/src/main/res/drawable/ic_lyrics_filled.xml`** — Android vector/adaptive icon resource used for the lyrics filled visual asset.
-- **`app/src/main/res/drawable/ic_lyrics_outline.xml`** — Android vector/adaptive icon resource used for the lyrics outline visual asset.
-- **`app/src/main/res/drawable/ic_menu.xml`** — Android vector/adaptive icon resource used for the menu visual asset.
-- **`app/src/main/res/drawable/ic_mode_night_filled.xml`** — Android vector/adaptive icon resource used for the mode night filled visual asset.
-- **`app/src/main/res/drawable/ic_more_horiz.xml`** — Android vector/adaptive icon resource used for the more horiz visual asset.
-- **`app/src/main/res/drawable/ic_more_vert.xml`** — Android vector/adaptive icon resource used for the more vert visual asset.
-- **`app/src/main/res/drawable/ic_music_note2.xml`** — Android vector/adaptive icon resource used for the musnote2 visual asset.
-- **`app/src/main/res/drawable/ic_music_note_filled.xml`** — Android vector/adaptive icon resource used for the musnote filled visual asset.
-- **`app/src/main/res/drawable/ic_music_note_outline.xml`** — Android vector/adaptive icon resource used for the musnote outline visual asset.
-- **`app/src/main/res/drawable/ic_notifications_filled.xml`** — Android vector/adaptive icon resource used for the notifications filled visual asset.
-- **`app/src/main/res/drawable/ic_pause_circle_filled.xml`** — Android vector/adaptive icon resource used for the pause circle filled visual asset.
-- **`app/src/main/res/drawable/ic_pause_filled.xml`** — Android vector/adaptive icon resource used for the pause filled visual asset.
-- **`app/src/main/res/drawable/ic_play_arrow_filled.xml`** — Android vector/adaptive icon resource used for the play arrow filled visual asset.
-- **`app/src/main/res/drawable/ic_play_circle_filled.xml`** — Android vector/adaptive icon resource used for the play circle filled visual asset.
-- **`app/src/main/res/drawable/ic_playlist_play.xml`** — Android vector/adaptive icon resource used for the playlist play visual asset.
-- **`app/src/main/res/drawable/ic_queue_music.xml`** — Android vector/adaptive icon resource used for the queue music visual asset.
-- **`app/src/main/res/drawable/ic_repeat.xml`** — Android vector/adaptive icon resource used for the repeat visual asset.
-- **`app/src/main/res/drawable/ic_repeat_one.xml`** — Android vector/adaptive icon resource used for the repeat one visual asset.
-- **`app/src/main/res/drawable/ic_search.xml`** — Android vector/adaptive icon resource used for the search visual asset.
-- **`app/src/main/res/drawable/ic_security.xml`** — Android vector/adaptive icon resource used for the security visual asset.
-- **`app/src/main/res/drawable/ic_settings_filled.xml`** — Android vector/adaptive icon resource used for the settings filled visual asset.
-- **`app/src/main/res/drawable/ic_shuffle.xml`** — Android vector/adaptive icon resource used for the shuffle visual asset.
-- **`app/src/main/res/drawable/ic_skip_next_filled.xml`** — Android vector/adaptive icon resource used for the skip next filled visual asset.
-- **`app/src/main/res/drawable/ic_skip_previous_filled.xml`** — Android vector/adaptive icon resource used for the skip previous filled visual asset.
-- **`app/src/main/res/drawable/ic_timer_filled.xml`** — Android vector/adaptive icon resource used for the timer filled visual asset.
-- **`app/src/main/res/drawable/media3_notification_small_icon.xml`** — Android vector/adaptive icon resource used for the media3 notification small icon visual asset.
+- **`app/src/main/res/drawable/ic_album_filled.xml`** — Filled album icon.
+- **`app/src/main/res/drawable/ic_album_outline.xml`** — Outline album icon.
+- **`app/src/main/res/drawable/ic_app_logo.xml`** — Application logo drawable.
+- **`app/src/main/res/drawable/ic_arrow_back_ios.xml`** — Back-arrow icon.
+- **`app/src/main/res/drawable/ic_arrow_forward_ios.xml`** — Forward-arrow icon.
+- **`app/src/main/res/drawable/ic_artist_filled.xml`** — Filled artist icon.
+- **`app/src/main/res/drawable/ic_artist_outline.xml`** — Outline artist icon.
+- **`app/src/main/res/drawable/ic_battery_full.xml`** — Battery icon.
+- **`app/src/main/res/drawable/ic_block_outline.xml`** — Block/outline icon.
+- **`app/src/main/res/drawable/ic_bluetooth.xml`** — Bluetooth icon.
+- **`app/src/main/res/drawable/ic_brightness3_filled.xml`** — Brightness/night icon.
+- **`app/src/main/res/drawable/ic_cancel_filled.xml`** — Cancel/close icon.
+- **`app/src/main/res/drawable/ic_check.xml`** — Check icon.
+- **`app/src/main/res/drawable/ic_check_circle_filled.xml`** — Filled check-circle icon.
+- **`app/src/main/res/drawable/ic_chevron_left.xml`** — Chevron-left icon.
+- **`app/src/main/res/drawable/ic_chevron_right.xml`** — Chevron-right icon.
+- **`app/src/main/res/drawable/ic_circle_filled.xml`** — Filled circle icon.
+- **`app/src/main/res/drawable/ic_code.xml`** — Code icon.
+- **`app/src/main/res/drawable/ic_dark_mode_filled.xml`** — Dark-mode icon.
+- **`app/src/main/res/drawable/ic_earbud2_filled.xml`** — Earbud icon.
+- **`app/src/main/res/drawable/ic_edit_audio.xml`** — Edit-audio / processing icon.
+- **`app/src/main/res/drawable/ic_equalizer.xml`** — Equalizer icon.
+- **`app/src/main/res/drawable/ic_favorite_filled.xml`** — Filled favorite icon.
+- **`app/src/main/res/drawable/ic_favorite_outline.xml`** — Outline favorite icon.
+- **`app/src/main/res/drawable/ic_folder_filled.xml`** — Folder icon.
+- **`app/src/main/res/drawable/ic_headphones_filled.xml`** — Headphones icon.
+- **`app/src/main/res/drawable/ic_home_filled.xml`** — Filled home icon.
+- **`app/src/main/res/drawable/ic_home_outline.xml`** — Outline home icon.
+- **`app/src/main/res/drawable/ic_info_filled.xml`** — Info icon.
+- **`app/src/main/res/drawable/ic_language.xml`** — Language icon.
+- **`app/src/main/res/drawable/ic_launcher_background.xml`** — Launcher background layer.
+- **`app/src/main/res/drawable/ic_launcher_foreground.xml`** — Launcher foreground layer.
+- **`app/src/main/res/drawable/ic_light_mode_filled.xml`** — Light-mode icon.
+- **`app/src/main/res/drawable/ic_lyrics_filled.xml`** — Filled lyrics icon.
+- **`app/src/main/res/drawable/ic_lyrics_outline.xml`** — Outline lyrics icon.
+- **`app/src/main/res/drawable/ic_menu.xml`** — Menu icon.
+- **`app/src/main/res/drawable/ic_mode_night_filled.xml`** — Night-mode icon.
+- **`app/src/main/res/drawable/ic_more_horiz.xml`** — Horizontal more icon.
+- **`app/src/main/res/drawable/ic_more_vert.xml`** — Vertical more icon.
+- **`app/src/main/res/drawable/ic_mosich_isotype.xml`** — Mosich isotype vector drawable.
+- **`app/src/main/res/drawable/ic_mosich_splash.xml`** — Splash isotype drawable.
+- **`app/src/main/res/drawable/ic_music_note2.xml`** — Music-note icon variant.
+- **`app/src/main/res/drawable/ic_music_note_filled.xml`** — Filled music-note icon.
+- **`app/src/main/res/drawable/ic_music_note_outline.xml`** — Outline music-note icon.
+- **`app/src/main/res/drawable/ic_notifications_filled.xml`** — Notifications icon.
+- **`app/src/main/res/drawable/ic_pause_circle_filled.xml`** — Pause-circle icon.
+- **`app/src/main/res/drawable/ic_pause_filled.xml`** — Pause icon.
+- **`app/src/main/res/drawable/ic_play_arrow_filled.xml`** — Play-arrow icon.
+- **`app/src/main/res/drawable/ic_play_circle_filled.xml`** — Play-circle icon.
+- **`app/src/main/res/drawable/ic_playlist_play.xml`** — Playlist-play icon.
+- **`app/src/main/res/drawable/ic_queue_music.xml`** — Queue-music icon.
+- **`app/src/main/res/drawable/ic_repeat.xml`** — Repeat icon.
+- **`app/src/main/res/drawable/ic_repeat_one.xml`** — Repeat-one icon.
+- **`app/src/main/res/drawable/ic_search.xml`** — Search icon.
+- **`app/src/main/res/drawable/ic_security.xml`** — Security icon.
+- **`app/src/main/res/drawable/ic_settings_filled.xml`** — Settings icon.
+- **`app/src/main/res/drawable/ic_shuffle.xml`** — Shuffle icon.
+- **`app/src/main/res/drawable/ic_skip_next_filled.xml`** — Skip-next icon.
+- **`app/src/main/res/drawable/ic_skip_previous_filled.xml`** — Skip-previous icon.
+- **`app/src/main/res/drawable/ic_timer_filled.xml`** — Timer icon.
+- **`app/src/main/res/drawable/media3_notification_small_icon.xml`** — Small icon used by Media3 notifications.
 
 ### `app/src/main/res/font/`
 
-- **`app/src/main/res/font/ibmplexsans_bold.otf`** — Bundled font file providing the IBM Plex Sans bold font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_bold_italic.otf`** — Bundled font file providing the IBM Plex Sans bold italic font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_medium.otf`** — Bundled font file providing the IBM Plex Sans medium font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_medium_italic.otf`** — Bundled font file providing the IBM Plex Sans medium italic font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_regular.otf`** — Bundled font file providing the IBM Plex Sans regular font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_regular_italic.otf`** — Bundled font file providing the IBM Plex Sans regular italic font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_semibold.otf`** — Bundled font file providing the IBM Plex Sans semibold font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_semibold_italic.otf`** — Bundled font file providing the IBM Plex Sans semibold italic font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_text.otf`** — Bundled font file providing the IBM Plex Sans text font face or script coverage.
-- **`app/src/main/res/font/ibmplexsans_text_italic.otf`** — Bundled font file providing the IBM Plex Sans text italic font face or script coverage.
-- **`app/src/main/res/font/ibmplexsansarabic_bold.otf`** — Bundled font file providing the IBM Plex Sansarabic bold font face or script coverage.
-- **`app/src/main/res/font/ibmplexsansarabic_medium.otf`** — Bundled font file providing the IBM Plex Sansarabic medium font face or script coverage.
-- **`app/src/main/res/font/ibmplexsansarabic_regular.otf`** — Bundled font file providing the IBM Plex Sansarabic regular font face or script coverage.
-- **`app/src/main/res/font/ibmplexsansarabic_semibold.otf`** — Bundled font file providing the IBM Plex Sansarabic semibold font face or script coverage.
-- **`app/src/main/res/font/ibmplexsansarabic_text.otf`** — Bundled font file providing the IBM Plex Sansarabic text font face or script coverage.
+- **`app/src/main/res/font/ibmplexsans_bold.otf`** — IBM Plex Sans Bold.
+- **`app/src/main/res/font/ibmplexsans_bold_italic.otf`** — IBM Plex Sans Bold Italic.
+- **`app/src/main/res/font/ibmplexsans_medium.otf`** — IBM Plex Sans Medium.
+- **`app/src/main/res/font/ibmplexsans_medium_italic.otf`** — IBM Plex Sans Medium Italic.
+- **`app/src/main/res/font/ibmplexsans_regular.otf`** — IBM Plex Sans Regular.
+- **`app/src/main/res/font/ibmplexsans_regular_italic.otf`** — IBM Plex Sans Regular Italic.
+- **`app/src/main/res/font/ibmplexsans_semibold.otf`** — IBM Plex Sans SemiBold.
+- **`app/src/main/res/font/ibmplexsans_semibold_italic.otf`** — IBM Plex Sans SemiBold Italic.
+- **`app/src/main/res/font/ibmplexsans_text.otf`** — IBM Plex Sans Text.
+- **`app/src/main/res/font/ibmplexsans_text_italic.otf`** — IBM Plex Sans Text Italic.
+- **`app/src/main/res/font/ibmplexsansarabic_bold.otf`** — IBM Plex Sans Arabic Bold.
+- **`app/src/main/res/font/ibmplexsansarabic_medium.otf`** — IBM Plex Sans Arabic Medium.
+- **`app/src/main/res/font/ibmplexsansarabic_regular.otf`** — IBM Plex Sans Arabic Regular.
+- **`app/src/main/res/font/ibmplexsansarabic_semibold.otf`** — IBM Plex Sans Arabic SemiBold.
+- **`app/src/main/res/font/ibmplexsansarabic_text.otf`** — IBM Plex Sans Arabic Text.
 
 ### `app/src/main/res/mipmap-anydpi-v26/`
 
-- **`app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`** — Android vector/adaptive icon resource used for the launcher visual asset.
-- **`app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml`** — Android vector/adaptive icon resource used for the launcher round visual asset.
-
-### `app/src/main/res/values-ar/`
-
-- **`app/src/main/res/values-ar/strings.xml`** — Defines Android string resources for the Arabic locale.
-
-### `app/src/main/res/values-en/`
-
-- **`app/src/main/res/values-en/strings.xml`** — Defines Android string resources for the English locale.
-
-### `app/src/main/res/values-night-v29/`
-
-- **`app/src/main/res/values-night-v29/themes.xml`** — Defines Android platform theme resources for this resource-qualifier configuration.
-
-### `app/src/main/res/values-night/`
-
-- **`app/src/main/res/values-night/themes.xml`** — Defines Android platform theme resources for this resource-qualifier configuration.
-
-### `app/src/main/res/values-v29/`
-
-- **`app/src/main/res/values-v29/themes.xml`** — Defines Android platform theme resources for this resource-qualifier configuration.
+- **`app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`** — Adaptive launcher icon definition.
+- **`app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml`** — Adaptive round launcher icon definition.
 
 ### `app/src/main/res/values/`
 
-- **`app/src/main/res/values/strings.xml`** — Defines Android string resources for the default/fallback locale.
-- **`app/src/main/res/values/themes.xml`** — Defines Android platform theme resources for this resource-qualifier configuration.
+- **`app/src/main/res/values/strings.xml`** — Default (Spanish) string resources.
+- **`app/src/main/res/values/themes.xml`** — Default theme resources.
+
+### `app/src/main/res/values-ar/`
+
+- **`app/src/main/res/values-ar/strings.xml`** — Arabic string resources (RTL).
+
+### `app/src/main/res/values-en/`
+
+- **`app/src/main/res/values-en/strings.xml`** — English string resources.
+
+### `app/src/main/res/values-night/`
+
+- **`app/src/main/res/values-night/themes.xml`** — Night-mode theme resources.
+
+### `app/src/main/res/values-night-v29/`
+
+- **`app/src/main/res/values-night-v29/themes.xml`** — Night-mode theme resources for API 29+.
+
+### `app/src/main/res/values-v29/`
+
+- **`app/src/main/res/values-v29/themes.xml`** — Theme resources for API 29+.
 
 ### `docs/architecture/`
 
-- **`docs/architecture/FILES-es.md`** — Spanish-language companion to this repository file inventory; pending synchronization with the latest English inventory.
+- **`docs/architecture/FILES.md`** — This English repository structure inventory.
+- **`docs/architecture/FILES-es.md`** — Spanish translation of this repository structure inventory.
 
 ### `gradle/`
 
-- **`gradle/libs.versions.toml`** — Configures libs versions for the Gradle build, dependency catalog or project build environment.
+- **`gradle/libs.versions.toml`** — Centralized dependency version catalog.
+- **`gradle/wrapper/gradle-wrapper.jar`** — Gradle Wrapper binary.
+- **`gradle/wrapper/gradle-wrapper.properties`** — Gradle Wrapper configuration (distribution URL and version).
 
-### `gradle/wrapper/`
+### `third-party/` (top-level folders only)
 
-- **`gradle/wrapper/gradle-wrapper.jar`** — Gradle Wrapper JAR used by the wrapper scripts to bootstrap the configured Gradle distribution.
-- **`gradle/wrapper/gradle-wrapper.properties`** — Configures gradle-wrapper for the Gradle build, dependency catalog or project build environment.
+Contents of `third-party/` are intentionally excluded from this inventory. The folder currently contains:
 
-## Maintenance
-
-This inventory reflects the supplied ZIP snapshot. Update it when files are added, removed or moved.
+- `mpv-0.42.0/`
+- `mpv-android/`
+- `rubberband-4.0.0/`

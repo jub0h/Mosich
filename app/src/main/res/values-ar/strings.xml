@@ -133,4 +133,12 @@
     <!-- Status message of the onboarding Loading phase -->
     <string name="loading_status_initial">جارٍ تحضير مكتبتك…</string>
     <string name="loading_status_incremental">جارٍ التحقق من التغييرات في مكتبتك…</string>
+    <!-- Home hero: editorial lines above the title. Decorative copy over random library picks. -->
+    <string name="home_hero_label_for_you">نوصي لك بها</string>
+    <string name="home_hero_label_your_style">على ذوقك</string>
+    <string name="home_hero_label_try_this">جرّب هذه</string>
+    <string name="home_hero_label_worth_a_listen">تستحق الاستماع</string>
+    <string name="home_hero_label_from_your_library">من مكتبتك</string>
+    <string name="home_hero_label_break_routine">لكسر الروتين</string>
+    <string name="home_hero_action_listen">استماع</string>
 </resources>

@@ -133,4 +133,12 @@
     <!-- Status message of the onboarding Loading phase -->
     <string name="loading_status_initial">Preparing your library…</string>
     <string name="loading_status_incremental">Checking your library for changes…</string>
+    <!-- Home hero: editorial lines above the title. Decorative copy over random library picks. -->
+    <string name="home_hero_label_for_you">Recommended for you</string>
+    <string name="home_hero_label_your_style">This is your style</string>
+    <string name="home_hero_label_try_this">Try this one</string>
+    <string name="home_hero_label_worth_a_listen">Worth a listen</string>
+    <string name="home_hero_label_from_your_library">From your library</string>
+    <string name="home_hero_label_break_routine">To break the routine</string>
+    <string name="home_hero_action_listen">Listen</string>
 </resources>

@@ -132,5 +132,13 @@
     <string name="onboarding_panel_collapse">Contraer panel</string>
     <!-- Status message of the onboarding Loading phase -->
     <string name="loading_status_initial">Preparando tu biblioteca…</string>
-    <string name="loading_status_incremental">Buscando cambios en tu biblioteca…</string>    
+    <string name="loading_status_incremental">Buscando cambios en tu biblioteca…</string>
+    <!-- Home hero: editorial lines above the title. Decorative copy over random library picks. -->
+    <string name="home_hero_label_for_you">Te recomendamos</string>
+    <string name="home_hero_label_your_style">Este es tu estilo</string>
+    <string name="home_hero_label_try_this">Prueba esta</string>
+    <string name="home_hero_label_worth_a_listen">Merece una escucha</string>
+    <string name="home_hero_label_from_your_library">De tu biblioteca</string>
+    <string name="home_hero_label_break_routine">Para salir de la rutina</string>
+    <string name="home_hero_action_listen">Escuchar</string>    
 </resources>
