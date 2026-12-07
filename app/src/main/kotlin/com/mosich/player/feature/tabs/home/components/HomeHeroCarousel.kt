@@ -104,6 +104,9 @@ internal fun heroArtworkRequest(context: Context, cover: File, size: IntSize): I
  * restarted whenever the finger lands, the app goes to the background or the card count changes,
  * which is also what reschedules the dwell after a manual swipe instead of stacking loops.
  *
+ * The whole pager carries the scroll-away effect, so the cards leave as one cover rather than each
+ * page fading on its own, and the same progress that drives it holds the automatic advance.
+ *
  * @param items Cards to offer, in order. An empty list renders nothing.
  * @param coverFileOf Resolves a library path to its cached artwork, as the other Home sections do.
  * @param onActionClick Invoked when a card's pill is pressed.
@@ -185,6 +188,7 @@ fun HomeHeroCarousel(
         modifier = modifier
             .fillMaxWidth()
             .height(heroHeight)
+            .heroScrollAway(heroScrollProgress)
     ) { page ->
         val item = items[page.mod(items.size)]
         HomeHeroPage(

@@ -59,14 +59,18 @@ private val SwitchBlur = 18.dp
 private val FeatherEase = floatArrayOf(0f, 0.104f, 0.352f, 0.648f, 0.896f, 1f)
 
 /**
- * Blur effects keyed by whole pixels.
+ * Blur effects keyed by whole pixels, shared by the page transition and the scroll-away effect.
  *
- * A swipe changes the radius on every frame; without this each frame would allocate a new native
- * effect. Whole-pixel steps are far below what the eye can tell apart at these radii.
+ * A swipe or a scroll changes the radius on every frame; without this each frame would allocate a
+ * new native effect. Whole-pixel steps are far below what the eye can tell apart at these radii.
  */
 private val BlurEffects = ConcurrentHashMap<Int, RenderEffect>()
 
-private fun heroBlurEffect(radius: Float): RenderEffect? {
+/**
+ * Cached blur for a radius in pixels, or null when there is nothing to soften: below Android 12 the
+ * platform has no render effects, and half a pixel is invisible.
+ */
+internal fun heroBlurEffect(radius: Float): RenderEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || radius <= 0.5f) return null
     val step = radius.roundToInt().coerceAtLeast(1)
     return BlurEffects.getOrPut(step) {
