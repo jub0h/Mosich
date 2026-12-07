@@ -31,7 +31,6 @@ import com.mosich.player.core.designsystem.configureEdgeToEdge
 import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.core.designsystem.theme.ThemeSwitcherHost
 import com.mosich.player.feature.onboarding.components.OnboardingBackdrop
-import com.mosich.player.feature.onboarding.components.OnboardingPanel
 import com.mosich.player.feature.onboarding.state.OnboardingPhase
 import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
@@ -41,24 +40,20 @@ import javax.inject.Inject
  * Launcher Activity of Mosich.
  *
  * Phases (see [OnboardingPhase]):
- * - WELCOME: introduction, only while setup is not completed.
+ * - WELCOME: introduction with the typewriter effect, only while setup is not
+ *   completed.
  * - PERMISSIONS: permissions plus language and theme. Shown when setup is not
  *   completed (after tapping Start), or when setup is completed but a required
  *   permission has been revoked.
  * - SCANNING: MediaStore synchronization with no fixed duration; when it
  *   finishes, MainActivity is started.
  *
- * Layer order (back to front):
- * 1. The animated typography backdrop.
- * 2. The persistent two-anchor bottom panel, which hosts the phase content.
+ * Layer order: the animated typography backdrop is a SIBLING of the phase
+ * content, never a child of it. Swapping phases therefore never rebuilds the
+ * backdrop and its animation keeps running uninterrupted.
  *
- * Both the backdrop and the panel are SIBLINGS of the phase content, so swapping
- * phases never rebuilds them: the backdrop animation keeps running and the panel
- * keeps its anchor.
- *
- * The content phase and the panel anchor are independent states. The phase is
- * restored from the saved instance state; the anchor is restored from
- * AppPreferences, so it also survives a process restart.
+ * The phase survives recreate() (for example a language change) through the
+ * saved instance state, using stable storage keys.
  *
  * Transitions between phases:
  * - Welcome -> Permissions: slide in from End, outgoing content leaves through
@@ -94,7 +89,6 @@ class OnboardingActivity : ComponentActivity() {
         val initialTheme = preferences.getThemeModeBlocking()
             ?: if (systemIsDark) ThemeMode.DARK else ThemeMode.LIGHT
         val currentLanguage = preferences.getLanguageBlocking()
-        val initialSheetExpanded = preferences.isOnboardingSheetExpandedBlocking()
 
         phase = savedInstanceState?.getString(KEY_PHASE)
             ?.let { key -> OnboardingPhase.fromStorageKey(key) }
@@ -102,7 +96,6 @@ class OnboardingActivity : ComponentActivity() {
 
         setContent {
             var theme by remember { mutableStateOf(initialTheme) }
-            var sheetExpanded by remember { mutableStateOf(initialSheetExpanded) }
             val scope = rememberCoroutineScope()
 
             ThemeSwitcherHost(
@@ -115,22 +108,10 @@ class OnboardingActivity : ComponentActivity() {
                 }
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    // Persistent layer: lives outside the panel and outside
-                    // AnimatedContent so nothing restarts its animation.
+                    // Persistent layer: lives outside AnimatedContent so phase
+                    // changes never restart the backdrop animation.
                     OnboardingBackdrop()
-
-                    OnboardingPanel(
-                        phase = phase,
-                        expanded = sheetExpanded,
-                        onExpandedChange = { newExpanded ->
-                            sheetExpanded = newExpanded
-                            scope.launch {
-                                preferences.setOnboardingSheetExpanded(newExpanded)
-                            }
-                        }
-                    ) {
-                        OnboardingContent()
-                    }
+                    OnboardingContent()
                 }
             }
         }

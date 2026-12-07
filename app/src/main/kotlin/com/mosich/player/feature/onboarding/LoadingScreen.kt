@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -43,14 +42,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * Loading screen of the onboarding (subsequent launches).
  *
  * Design:
- * - Official app logo (ic_app_logo), 160dp, horizontally centered and
- *   placed right above the text, rendered WITHOUT tint.
- * - Below the logo (10dp apart), typewriter-effect text: line 1 is the
+ * - Mosich isotype (ic_mosich_isotype), 160dp, horizontally centered and
+ *   placed right above the text. It is monochrome and tinted with the
+ *   icon.active.bg token, so it reads at full contrast on the background
+ *   layer in light, dark and night.
+ * - Below the isotype (10dp apart), typewriter-effect text: line 1 is the
  *   app name (bold displaySmall) and line 2 is the localized tagline
  *   (italic titleMedium).
- * - The group (logo + text) is centered on the screen via
- *   Alignment.Center, leaving the logo above the center and the text
- *   below it, with the logo immediately on top of the text.
+ * - The group (isotype + text) is centered on the screen via
+ *   Alignment.Center, leaving the mark above the center and the text
+ *   below it, with the isotype immediately on top of the text.
  * - Three loading dots horizontally centered right above the navigation
  *   bar (without drawing over it).
  *
@@ -87,17 +88,16 @@ fun LoadingScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // Logo + typed text, centered as a group
-        // (logo right above the text, 10dp apart)
+        // Isotype + typed text, centered as a group
+        // (isotype right above the text, 10dp apart)
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_app_logo),
+                painter = painterResource(R.drawable.ic_mosich_isotype),
                 contentDescription = null,
-                // No tint: the logo's original colors are preserved.
-                tint = Color.Unspecified,
+                tint = MosichTheme.colors.icon.active.bg,
                 modifier = Modifier.size(160.dp)
             )
 

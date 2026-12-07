@@ -68,8 +68,8 @@ private data class FeatureSpec(
  * Welcome screen of the onboarding (first install only).
  *
  * Layout with vertical centering:
- * - App logo (ic_app_logo with its original colors preserved).
- * - Two-tone title.
+ * - Mosich isotype (ic_mosich_isotype), tinted with the active theme.
+ * - The localized app name as a single title.
  * - Bold tagline.
  * - Two-line description with a bounded width for an elegant wrap.
  * - Row of 4 features with vertical separators (local music, no ads,
@@ -77,7 +77,7 @@ private data class FeatureSpec(
  * - "Start" button horizontally centered.
  *
  * Static entrance with staggered fade-in (no typewriter):
- * - Logo appears first (delay 0ms)
+ * - Isotype appears first (delay 0ms)
  * - Title + tagline (delay 200ms / 400ms)
  * - Description (delay 600ms)
  * - Features (delay 800ms)
@@ -86,6 +86,10 @@ private data class FeatureSpec(
  * Background: this screen is TRANSPARENT. The animated typography backdrop is
  * drawn once by OnboardingActivity behind every phase, so it keeps running
  * while the content changes. This screen must not paint its own background.
+ *
+ * The isotype is monochrome, so it uses the icon.active.bg token: the screen
+ * sits on the backdrop's bg layer and the mark must read at full contrast in
+ * light, dark and night.
  *
  * The "Start" capsule automatically adapts to the theme through the
  * semantic slots of the colorScheme.
@@ -146,44 +150,35 @@ fun WelcomeScreen(onStart: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // App logo (preserves its original colors with tint = Unspecified)
+            // Monochrome isotype, tinted with the active theme so it keeps
+            // full contrast on the background layer in all three themes.
             AnimatedVisibility(
                 visible = showLogo,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_app_logo),
+                    painter = painterResource(R.drawable.ic_mosich_isotype),
                     contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.Unspecified,
+                    tint = MosichTheme.colors.icon.active.bg,
                     modifier = Modifier.size(96.dp)
                 )
             }
 
             Spacer(Modifier.height(24.dp))
 
-            // Two-tone title
+            // App name as a single localized title
             AnimatedVisibility(
                 visible = showTitle,
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION_MS))
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
+                Text(
+                    text = appName,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = highContrastColor,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Open",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = highContrastColor
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Player",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = secondaryColor
-                    )
-                }
+                )
             }
 
             Spacer(Modifier.height(12.dp))
