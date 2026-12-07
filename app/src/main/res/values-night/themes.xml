@@ -1,34 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark variant of the base theme.
-    Inherits from Theme.AppCompat.DayNight.NoActionBar which automatically
-    applies dark colors from the AppCompat palette.
-    -->
-    <style name="Theme.Mosich" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/background</item>
+    <style name="Theme.ComposeEmptyActivity" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
 
-    <!-- Dark splash variant.
-    - Background matches the Dark theme background color.
-    - ic_mosich_splash resolves to drawable-night/ when available.
-    - Unprefixed items serve API 27-30 (core-splashscreen compat); the
-      android:* items serve API 31+ (platform splash).
-    -->
-    <style name="Theme.Splash" parent="Theme.SplashScreen">
+    <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
+        <item name="android:windowBackground">#FF151515</item>
+
         <!-- core-splashscreen (compat) configuration: API 27-30. -->
-        <item name="windowSplashScreenBackground">#151515</item>
+        <item name="windowSplashScreenBackground">#FF151515</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
         <item name="windowSplashScreenAnimationDuration">300</item>
-        <item name="postSplashScreenTheme">@style/Theme.Mosich</item>
+        <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
 
         <!-- Platform splash configuration: API 31+. -->
-        <item name="android:windowSplashScreenBackground">#151515</item>
+        <item name="android:windowSplashScreenBackground">#FF151515</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
         <item name="android:windowSplashScreenAnimationDuration">300</item>
-
-        <!-- Transparent system bars during splash. -->
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>
