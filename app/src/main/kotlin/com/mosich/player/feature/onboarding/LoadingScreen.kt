@@ -20,12 +20,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -34,62 +33,57 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
-import com.mosich.player.feature.onboarding.components.TypewriterText
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
- * Loading screen of the onboarding (subsequent launches).
+ * Loading screen of the onboarding.
  *
  * Design:
- * - Mosich isotype (ic_mosich_isotype), 160dp, horizontally centered and
- *   placed right above the text. It is monochrome and tinted with the
- *   icon.active.bg token, so it reads at full contrast on the background
- *   layer in light, dark and night.
- * - Below the isotype (10dp apart), typewriter-effect text: line 1 is the
- *   app name (bold displaySmall) and line 2 is the localized tagline
- *   (italic titleMedium).
+ * - Mosich isotype (ic_mosich_isotype), 160dp, horizontally centered
+ *   and placed right above the text, tinted with the active theme.
+ * - Below the isotype (10dp apart), localized title and tagline:
+ *   line 1 is the app name (bold displaySmall) and line 2 is the
+ *   localized tagline (italic titleMedium).
  * - The group (isotype + text) is centered on the screen via
- *   Alignment.Center, leaving the mark above the center and the text
- *   below it, with the isotype immediately on top of the text.
- * - Three loading dots horizontally centered right above the navigation
- *   bar (without drawing over it).
+ *   Alignment.Center.
+ * - A dynamic status message below the text indicates whether the
+ *   scan is the initial library build (first install) or the
+ *   incremental check for new tracks (subsequent sessions).
+ * - Three loading dots horizontally centered right above the
+ *   navigation bar (without drawing over it).
  *
- * Background: this screen is TRANSPARENT. The animated typography backdrop is
- * drawn once by OnboardingActivity behind every phase, so it keeps running
- * while the library is scanned.
+ * Background: this screen is TRANSPARENT. The animated typography
+ * backdrop is drawn once by OnboardingActivity behind every phase,
+ * so it keeps running while the library is scanned.
  *
  * Transition:
- * - Double-condition logic: [onReady] is called only when the MediaStore
- *   scan has finished AND the text has finished typing.
- *   - If the library finishes before the text: wait for the text.
- *   - If the text finishes before the library: wait for the library.
- * - OnboardingActivity then decides whether to transition to MainActivity
- *   (temporary flag ENABLE_MAIN_ACTIVITY_TRANSITION).
+ * - [onReady] is called only when the scan (full or incremental,
+ *   depending on the state of Room) has finished.
+ * - OnboardingActivity then decides whether to transition to
+ *   MainActivity (temporary flag ENABLE_MAIN_ACTIVITY_TRANSITION).
  */
 @Composable
 fun LoadingScreen(
     onReady: () -> Unit,
     viewModel: LoadingViewModel = viewModel()
 ) {
-    // The library scan runs in LoadingViewModel.
-    val libraryLoaded by viewModel.libraryLoaded.collectAsState()
-    var textFinished by remember { mutableStateOf(false) }
+    val state by viewModel.uiState.collectAsState()
 
-    // Only transition when both conditions are met.
-    LaunchedEffect(libraryLoaded, textFinished) {
-        if (libraryLoaded && textFinished) {
+    LaunchedEffect(state.isFinished) {
+        if (state.isFinished) {
             onReady()
         }
     }
+
+    val colors = MosichTheme.colors
 
     Box(
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // Isotype + typed text, centered as a group
-        // (isotype right above the text, 10dp apart)
+        // Isotype + text + status message, centered as a group
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -97,24 +91,41 @@ fun LoadingScreen(
             Icon(
                 painter = painterResource(R.drawable.ic_mosich_isotype),
                 contentDescription = null,
-                tint = MosichTheme.colors.icon.active.bg,
+                tint = colors.icon.active.bg,
                 modifier = Modifier.size(160.dp)
             )
 
             Spacer(Modifier.height(10.dp))
 
-            TypewriterText(
-                line1 = stringResource(R.string.app_name),
-                line2 = stringResource(R.string.loading_tagline),
-                line1Style = MaterialTheme.typography.displaySmall
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall
                     .copy(fontWeight = FontWeight.Bold),
-                line2Style = MaterialTheme.typography.titleMedium
+                color = colors.text.primary
+            )
+
+            Text(
+                text = stringResource(R.string.loading_tagline),
+                style = MaterialTheme.typography.titleMedium
                     .copy(fontStyle = FontStyle.Italic),
-                line1Color = MosichTheme.colors.text.primary,
-                line2Color = MosichTheme.colors.text.secondary,
-                line1CursorHeight = 32.dp,
-                line2CursorHeight = 20.dp,
-                onFinished = { textFinished = true }
+                color = colors.text.secondary
+            )
+
+            Spacer(Modifier.height(24.dp))
+
+            // Status message: different copy depending on whether this is
+            // the first install (full library build) or a subsequent
+            // session (incremental check for new/modified tracks).
+            Text(
+                text = stringResource(
+                    if (state.isFirstScan) {
+                        R.string.loading_status_initial
+                    } else {
+                        R.string.loading_status_incremental
+                    }
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.text.tertiary
             )
         }
 

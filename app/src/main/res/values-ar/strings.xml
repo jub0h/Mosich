@@ -130,4 +130,7 @@
     <string name="onboarding_collapsed_scanning">جارٍ تحضير مكتبتك…</string>
     <string name="onboarding_panel_expand">توسيع اللوحة</string>
     <string name="onboarding_panel_collapse">طي اللوحة</string>
+    <!-- Status message of the onboarding Loading phase -->
+    <string name="loading_status_initial">جارٍ تحضير مكتبتك…</string>
+    <string name="loading_status_incremental">جارٍ التحقق من التغييرات في مكتبتك…</string>
 </resources>

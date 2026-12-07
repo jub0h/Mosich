@@ -129,5 +129,8 @@
     <string name="onboarding_collapsed_permissions">Permisos y configuración</string>
     <string name="onboarding_collapsed_scanning">Preparando tu biblioteca…</string>
     <string name="onboarding_panel_expand">Expandir panel</string>
-    <string name="onboarding_panel_collapse">Contraer panel</string>    
+    <string name="onboarding_panel_collapse">Contraer panel</string>
+    <!-- Status message of the onboarding Loading phase -->
+    <string name="loading_status_initial">Preparando tu biblioteca…</string>
+    <string name="loading_status_incremental">Buscando cambios en tu biblioteca…</string>    
 </resources>

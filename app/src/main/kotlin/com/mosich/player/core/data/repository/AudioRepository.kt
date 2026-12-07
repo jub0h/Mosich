@@ -57,11 +57,17 @@ import javax.inject.Singleton
  * from the MediaStore `DURATION` column; files whose duration is
  * reported as 0 are excluded by that gate.
  *
- * ## Three synchronization mechanisms
+ * ## Synchronization mechanisms
  *
- * 1. **Initial full scan** (`syncIfNeeded`): if Room is empty (first
- *    launch or after reinstall), `observeSongBatches()` runs once.
- *    When it finishes, the current timestamp is stored in DataStore.
+ * 1. **Startup load** (`initialLoadFlow`): decides which scan to run
+ *    for the onboarding Loading phase:
+ *    - If Room is empty (first launch or after reinstall), runs the
+ *      full scan once.
+ *    - Otherwise, runs an incremental scan to catch tracks added or
+ *      modified while the app was closed.
+ *    Emits batches while inserting and completes when done. Always
+ *    updates the last-scan timestamp, so MainActivity's throttled
+ *    `incrementalScanIfDue()` will not re-scan immediately.
  *
  * 2. **Incremental re-scan on return to foreground**
  *    (`incrementalScanIfDue`): reads the stored timestamp and queries
@@ -171,14 +177,23 @@ class AudioRepository @Inject constructor(
     }
 
     /**
-     * Runs a full scan if Room is empty. Typical call from the splash
-     * (LoadingScreen) on first launch.
+     * Scan flow for the onboarding Loading phase.
      *
-     * @return Flow that emits [SongEntity] batches as they are
-     *         inserted; useful for progress display. Completes when
-     *         the scan finishes.
+     * Decides internally which scan to run based on Room state:
+     * - If the library is empty (first install or after reinstall),
+     *   executes a full scan.
+     * - Otherwise executes an incremental scan (unthrottled, because
+     *   the onboarding only triggers it once per cold start).
+     *
+     * Emits batches of [SongEntity] as they are inserted, so the UI
+     * can display real progress. Completes when the scan finishes.
+     *
+     * Always updates the last-scan timestamp at the end. This is the
+     * dedup mechanism with MainActivity: when the user enters the main
+     * app, `incrementalScanIfDue()` sees a fresh timestamp and skips
+     * the 30s throttle window, so no second scan fires immediately.
      */
-    fun syncIfNeeded(): Flow<List<SongEntity>> = flow {
+    fun initialLoadFlow(): Flow<List<SongEntity>> = flow {
         val currentCount = songDao.count()
         if (currentCount == 0) {
             observeSongBatches(isFull = true).collect { batch ->
@@ -186,6 +201,15 @@ class AudioRepository @Inject constructor(
                 emit(batch)
             }
             preferences.setLastScanSeconds(epochSecondsNow())
+            cleanDeletedFiles()
+        } else {
+            val lastScan = preferences.lastScanSeconds.first() ?: 0L
+            observeSongBatches(isFull = false, sinceSeconds = lastScan).collect { batch ->
+                songDao.insertBatch(batch)
+                emit(batch)
+            }
+            preferences.setLastScanSeconds(epochSecondsNow())
+            lastIncrementalScanTimeMs = System.currentTimeMillis()
             cleanDeletedFiles()
         }
     }.flowOn(Dispatchers.IO)

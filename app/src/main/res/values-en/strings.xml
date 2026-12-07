@@ -130,4 +130,7 @@
     <string name="onboarding_collapsed_scanning">Preparing your library…</string>
     <string name="onboarding_panel_expand">Expand panel</string>
     <string name="onboarding_panel_collapse">Collapse panel</string>
+    <!-- Status message of the onboarding Loading phase -->
+    <string name="loading_status_initial">Preparing your library…</string>
+    <string name="loading_status_incremental">Checking your library for changes…</string>
 </resources>
