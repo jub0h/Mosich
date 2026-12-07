@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,38 +27,34 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.size.Size
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.LocalAppFontFamily
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.home.model.HomeHeroItem
 import java.io.File
 
-/** Share of the available screen height the hero takes on a phone. */
-private const val HeroHeightFraction = 0.6f
-
-/** On its side the hero is nearly the whole screen, leaving only the first rows below it. */
-private const val LandscapeHeroHeightFraction = 0.86f
-
-/** Width from which a window counts as wide enough for the landscape treatment. */
-private const val WideWindowWidthDp = 600
-
 /** Base darkening of the artwork, folded into the scrim gradient instead of drawn as its own layer. */
 private const val HeroDim = 0.36f
 
-private val HeroContentInset = 36.dp
+/**
+ * Horizontal inset of the hero text.
+ *
+ * Kept equal to the Home sections' start padding so the title, the pill and every section header
+ * below line up. It moves with them when the sections are redesigned.
+ */
+private val HeroContentInset = 24.dp
+
 private val HeroTextBottom = 64.dp
 private val LandscapeHeroTextBottom = 46.dp
 private val HeroTitlePillGap = 11.dp
@@ -79,24 +74,12 @@ private val HeroLabelColor = Color.White.copy(alpha = 0.69f)
 private val HeroPlaceholderIconSize = 72.dp
 
 /**
- * Height of the Home hero for the current window.
- *
- * Based on `Configuration.screenHeightDp`, which is the height available to the application and
- * already excludes the system bars, so the status bar height is never counted twice. Home uses the
- * same value as the collapse distance of the hero scroll effect.
- */
-@Composable
-fun homeHeroHeight(): Dp {
-    val configuration = LocalConfiguration.current
-    val wideLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-        configuration.screenWidthDp >= WideWindowWidthDp
-    val fraction = if (wideLandscape) LandscapeHeroHeightFraction else HeroHeightFraction
-    return configuration.screenHeightDp.dp * fraction
-}
-
-/**
- * One card of the Home hero: artwork filling the whole area, scrims over it, and the label, title
+ * One card of the Home hero: artwork filling the whole page, scrims over it, and the label, title
  * and action sitting on the lower start corner.
+ *
+ * The page fills the pager's viewport; its height belongs to [HomeHeroCarousel]. While the carousel
+ * turns, the artwork and the text drift by different amounts inside the pinned page and the wipe
+ * takes care of the seam between two cards.
  *
  * The artwork is decoded at the hero's own pixel size, never at the file's full resolution. When
  * there is no cover the project's neutral placeholder shows through the scrims, so the page keeps
@@ -108,6 +91,8 @@ fun homeHeroHeight(): Dp {
  * @param item Card content to render.
  * @param coverFile Artwork already resolved by the caller, or null when the track has none.
  * @param onActionClick Invoked when the pill is pressed.
+ * @param pageOffset Signed distance of this page from settled, read at draw time.
+ * @param wipeCurve How bowed the wipe's edge is, read at draw time.
  * @param modifier Optional Compose modifier.
  */
 @Composable
@@ -115,31 +100,27 @@ fun HomeHeroPage(
     item: HomeHeroItem,
     coverFile: File?,
     onActionClick: () -> Unit,
+    pageOffset: () -> Float,
+    wipeCurve: () -> Float,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val heroHeight = homeHeroHeight()
-    val widthPx = with(LocalDensity.current) { configuration.screenWidthDp.dp.roundToPx() }
-    val heightPx = with(LocalDensity.current) { heroHeight.roundToPx() }
+    val artworkSize = homeHeroArtworkSize()
+    val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
 
-    val imageRequest = remember(context, coverFile, widthPx, heightPx) {
-        coverFile?.let { file ->
-            ImageRequest.Builder(context)
-                .data(file)
-                .size(Size(widthPx, heightPx))
-                .build()
-        }
+    val imageRequest = remember(context, coverFile, artworkSize) {
+        coverFile?.let { file -> heroArtworkRequest(context, file, artworkSize) }
     }
 
-    Box(
+    HomeHeroWipe(
+        pageOffset = pageOffset,
+        curve = wipeCurve,
         modifier = modifier
-            .fillMaxWidth()
-            .height(heroHeight)
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
+                .heroMediaDrift(pageOffset, sign)
                 .background(MosichTheme.colors.e1),
             contentAlignment = Alignment.Center
         ) {
@@ -160,13 +141,20 @@ fun HomeHeroPage(
             }
         }
 
+        // Per page and under the text: drawn once over the whole pager it would dim the titles too.
         Box(modifier = Modifier.matchParentSize().heroScrims())
 
-        HeroTextBlock(
-            item = item,
-            onActionClick = onActionClick,
-            modifier = Modifier.align(Alignment.BottomStart)
-        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .heroTextDrift(pageOffset, sign)
+        ) {
+            HeroTextBlock(
+                item = item,
+                onActionClick = onActionClick,
+                modifier = Modifier.align(Alignment.BottomStart)
+            )
+        }
     }
 }
 
@@ -209,7 +197,7 @@ private fun HeroTextBlock(
     val fontFamily = LocalAppFontFamily.current
     val configuration = LocalConfiguration.current
     val wideLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-        configuration.screenWidthDp >= WideWindowWidthDp
+        configuration.screenWidthDp >= HeroWideWindowWidthDp
     val bottom = if (wideLandscape) LandscapeHeroTextBottom else HeroTextBottom
 
     val labelStyle = TextStyle(

@@ -18,8 +18,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,10 +36,11 @@ import com.mosich.player.core.model.Album
 import com.mosich.player.core.model.Song
 import com.mosich.player.feature.tabs.albums.components.AlbumCard
 import com.mosich.player.feature.tabs.home.components.HomeArtistCard
-import com.mosich.player.feature.tabs.home.components.HomeHeroPage
+import com.mosich.player.feature.tabs.home.components.HomeHeroCarousel
 import com.mosich.player.feature.tabs.home.components.HomeRecentTrackRow
 import com.mosich.player.feature.tabs.home.components.HomeSectionHeader
 import com.mosich.player.feature.tabs.home.components.StatsPanel
+import com.mosich.player.feature.tabs.home.components.homeHeroHeight
 import java.io.File
 
 /** Same bottom padding as AlbumsScreen (GridBottomPadding). */
@@ -80,6 +84,30 @@ fun HomeScreen(
 
     val listState = rememberLazyListState()
 
+    // The hero leaves the screen over its own height. Once it is no longer the first visible item
+    // it has fully gone, whatever the list scrolled afterwards.
+    val heroHeight = homeHeroHeight()
+    val collapseDistancePx = with(LocalDensity.current) { heroHeight.toPx() }
+    val heroScrollProgressState = remember(collapseDistancePx) {
+        derivedStateOf {
+            if (collapseDistancePx <= 0f) {
+                0f
+            } else {
+                val offset = if (listState.firstVisibleItemIndex == 0) {
+                    listState.firstVisibleItemScrollOffset.toFloat()
+                } else {
+                    collapseDistancePx
+                }
+                (offset / collapseDistancePx).coerceIn(0f, 1f)
+            }
+        }
+    }
+    // Keyed on the state itself so a configuration change never leaves the provider reading a
+    // stale distance, and read at call time so scrolling does not recompose Home.
+    val heroScrollProgressProvider: () -> Float = remember(heroScrollProgressState) {
+        { heroScrollProgressState.value }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -93,11 +121,11 @@ fun HomeScreen(
         ) {
             if (heroItems.isNotEmpty()) {
                 item(key = "hero") {
-                    val heroItem = heroItems.first()
-                    HomeHeroPage(
-                        item = heroItem,
-                        coverFile = heroItem.coverPath?.let(viewModel::coverFile),
-                        onActionClick = InertAction
+                    HomeHeroCarousel(
+                        items = heroItems,
+                        coverFileOf = viewModel::coverFile,
+                        onActionClick = InertAction,
+                        heroScrollProgress = heroScrollProgressProvider
                     )
                 }
             }
