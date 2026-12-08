@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.Color
 // Semantic color token contract (MosichColors)
 // =========================================================================
 //
-// This file defines WHAT each token means. The hex values for each theme
-// (Light, Dark, Night) live in Color.kt.
+// This file defines WHAT each token means. The hex values of the palette
+// live in Color.kt.
 //
 // Design:
 // - Pure grayscale scale: no primary color and no pink/violet tones.
@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.Color
 //   layer where the element is drawn (e.g., an icon inside a `surface`
 //   card uses `icon.inactive.surface`).
 // - Text is ONE single set valid on any layer: its contrast was verified
-//   against the most unfavorable layer of each theme.
+//   against the most unfavorable layer.
 //
 // Access from any composable:
 //
@@ -130,7 +130,7 @@ class IconColors(
      */
     val inactive: LayerColors,
     /**
-     * Icon in active or highest priority state (selected tab, top bar
+     * Icon in active or highest priority state (selected tab, primary
      * actions). Maximum contrast with its layer.
      */
     val active: LayerColors
@@ -158,9 +158,8 @@ class TextColors(
     /** Link text. Maximum contrast; always mark with underline. */
     val link: Color,
     /**
-     * Text on a surface of the opposite color than the theme (e.g., on
-     * an inverted snackbar). For text on the primary button, use
-     * [ActionColors.on].
+     * Text on a light surface (e.g., on an inverted snackbar). For text on
+     * the primary button, use [ActionColors.on].
      */
     val inverse: Color
 )
@@ -171,7 +170,7 @@ class TextColors(
 
 /**
  * Primary action. No primary color; hierarchy is achieved with inverted
- * contrast: light on dark in Dark/Night and dark on light in Light.
+ * contrast: a light fill carrying dark content.
  */
 @Immutable
 class ActionColors(
@@ -252,7 +251,7 @@ class ControlColors(
 class StatusColors(
     /**
      * Color for text, icon, or border of the state drawn on ANY
-     * layer (bg..e4). Contrast >= 4.5:1 with all layers of the theme.
+     * layer (bg..e4). Contrast >= 4.5:1 with all layers.
      */
     val fg: Color,
     /** Soft background for banners, chips, and snackbars of the state. */
@@ -268,12 +267,12 @@ class StatusColors(
 )
 
 // -------------------------------------------------------------------------
-// Full theme palette
+// Full palette
 // -------------------------------------------------------------------------
 
 /**
- * All semantic tokens of a theme. Obtain with [MosichTheme.colors] and
- * define one instance per theme in Color.kt.
+ * All semantic tokens of Mosich. Obtain with [MosichTheme.colors]; the
+ * values live in Color.kt.
  */
 @Immutable
 class MosichColors(
@@ -303,7 +302,7 @@ class MosichColors(
     val control: ControlColors,
     /** Error state (red). */
     val error: StatusColors,
-    /** Warning state (yellow, with brown in Light for contrast). */
+    /** Warning state (yellow). */
     val warning: StatusColors,
     /** Success state (green). */
     val success: StatusColors
@@ -313,14 +312,11 @@ class MosichColors(
 // Access from Compose
 // -------------------------------------------------------------------------
 
-/**
- * Active palette. Provided in [MosichMusicTheme]; the default value is
- * Light only for previews outside the theme.
- */
-val LocalMosichColors = compositionLocalOf { LightMosichColors }
+/** Active palette. Provided in [MosichMusicTheme]. */
+val LocalMosichColors = compositionLocalOf { NightMosichColors }
 
 /**
- * Access point to the active theme tokens:
+ * Access point to the theme tokens:
  * `MosichTheme.colors.text.primary`, `MosichTheme.colors.surface`, etc.
  */
 object MosichTheme {

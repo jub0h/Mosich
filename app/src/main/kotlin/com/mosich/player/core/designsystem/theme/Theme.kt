@@ -3,7 +3,6 @@ package com.mosich.player.core.designsystem.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -17,14 +16,13 @@ import androidx.compose.runtime.remember
 // (see MosichColors.kt). Only the locals that are not colors live here.
 
 /**
- * Theme mode (Light, Dark or Night) of the current composition.
+ * Theme mode of the current composition.
  *
- * During the theme-change animation, two compositions with different
- * themes coexist (the current one and the one being revealed), and each
- * sees its own value. The theme button uses it to show the icon that
- * corresponds to the theme of the layer where it is drawn.
+ * Mosich has a single theme, so this always resolves to [ThemeMode.NIGHT].
+ * The local and the enum are still in place while the mode plumbing is
+ * dismantled; both go away with it.
  */
-val LocalThemeMode = compositionLocalOf { ThemeMode.LIGHT }
+val LocalThemeMode = compositionLocalOf { ThemeMode.NIGHT }
 
 /**
  * Active font family according to the current language.
@@ -52,9 +50,8 @@ val LocalAppFontFamily = compositionLocalOf { IBMPlexSansFamily }
 // - `inverseSurface`/`inverseOnSurface` = primary text / inverse text
 //   (inverted snackbars).
 
-private fun MosichColors.toMaterialColorScheme(isLight: Boolean): ColorScheme {
-    val base = if (isLight) lightColorScheme() else darkColorScheme()
-    return base.copy(
+private fun MosichColors.toMaterialColorScheme(): ColorScheme =
+    darkColorScheme().copy(
         primary = action.bg,
         onPrimary = action.on,
         primaryContainer = e1,
@@ -92,7 +89,6 @@ private fun MosichColors.toMaterialColorScheme(isLight: Boolean): ColorScheme {
         surfaceContainerHigh = e2,
         surfaceContainerHighest = e3
     )
-}
 
 // =========================================================================
 // Main Mosich theme
@@ -101,39 +97,37 @@ private fun MosichColors.toMaterialColorScheme(isLight: Boolean): ColorScheme {
 /**
  * Main Mosich theme.
  *
- * Applies the palette of the given [themeMode] (Light, Dark or Night).
- * The system dynamic colors are deliberately disabled: Mosich always
- * uses its own colors defined for each theme.
+ * Mosich has a single palette, so this always applies it on a dark
+ * Material scheme. Dynamic colors are deliberately disabled: Mosich always
+ * uses its own colors.
  *
  * Provides:
  * - [LocalMosichColors] (access with `MosichTheme.colors`): the semantic
- *   tokens of the theme.
- * - [LocalThemeMode]: the theme mode of this composition.
+ *   tokens of the palette.
+ * - [LocalThemeMode]: kept while the mode plumbing is dismantled.
  * - The `MaterialTheme` with the color scheme mapped from the tokens
  *   and the typography built with [LocalAppFontFamily], provided by
  *   ThemeSwitcherHost according to the active language (IBM Plex Sans or
  *   IBM Plex Sans Arabic).
+ *
+ * @param themeMode Ignored. The parameter keeps existing call sites
+ *   compiling until the mode plumbing is removed.
+ * @param content Compose tree to theme.
  */
 @Composable
 fun MosichMusicTheme(
-    themeMode: ThemeMode,
+    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode,
     content: @Composable () -> Unit
 ) {
-    val mossicColors = when (themeMode) {
-        ThemeMode.LIGHT -> LightMosichColors
-        ThemeMode.DARK -> DarkMosichColors
-        ThemeMode.NIGHT -> NightMosichColors
-    }
-    val colorScheme = remember(themeMode) {
-        mossicColors.toMaterialColorScheme(isLight = themeMode == ThemeMode.LIGHT)
-    }
+    val colors = NightMosichColors
+    val colorScheme = remember { colors.toMaterialColorScheme() }
 
     // Build typography using the family provided by LocalAppFontFamily
     val typography = buildTypography(LocalAppFontFamily.current)
 
     CompositionLocalProvider(
-        LocalThemeMode provides themeMode,
-        LocalMosichColors provides mossicColors
+        LocalThemeMode provides ThemeMode.NIGHT,
+        LocalMosichColors provides colors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

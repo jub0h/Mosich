@@ -78,7 +78,7 @@ private val IdleProgress: State<Float> = mutableFloatStateOf(0f)
 val LocalThemeSwitchState = compositionLocalOf {
     ThemeSwitchState(
         isAnimating = false,
-        displayedTheme = ThemeMode.LIGHT,
+        displayedTheme = ThemeMode.NIGHT,
         progress = IdleProgress
     )
 }
@@ -116,27 +116,12 @@ private fun maxDistance(point: Offset, size: Size): Float {
 }
 
 /**
- * Theme change host with Telegram-style circular animation.
+ * Application host: language direction, typography, system bars and the
+ * theme layer.
  *
- * Behavior:
- * - Each tap starts a circular animation that reveals the next theme
- *   in the cycle (Light → Dark → Night → Light…, anchored to the
- *   system theme; see [ThemeMode.next]) from the origin point.
- * - During the animation, taps on the theme button are ignored (the
- *   user must wait for the animation to finish).
- * - If a new tap interrupts the animation before covering the entire
- *   screen, the change is NOT confirmed (the theme does not change).
- * - The new theme is only confirmed (committed) when the animation
- *   manages to cover the entire screen.
- * - The theme background is applied to both the main content and the
- *   reveal layer, ensuring that the visual change is complete.
- *
- * Icon synchronization:
- * - The host animates a single linear time progress ([progress],
- *   0 → 1 in 500 ms). The circle radius is that progress with
- *   FastOutSlowIn easing, and the same progress is exposed in
- *   [ThemeSwitchState] so that the theme button icon animates in
- *   perfect sync with the circle (see [ThemeToggleButton]).
+ * Mosich has a single palette, so the circular reveal below no longer
+ * changes anything on screen. The whole switching mechanism is kept only
+ * until the mode plumbing is dismantled, and goes away with it.
  *
  * RTL:
  * - [currentLanguage] is used to determine if the current language
@@ -153,19 +138,15 @@ private fun maxDistance(point: Offset, size: Size): Float {
  *   automatically use the correct family.
  *
  * System bars:
- * - Dynamically updates the appearance of the status and navigation
- *   bar icons (isAppearanceLightStatusBars and
- *   isAppearanceLightNavigationBars) according to the active theme:
- *   - Light theme: dark icons on transparent background.
- *   - Dark and Night themes: light (white) icons on transparent background.
- * - This ensures that the system icons are always visible regardless
- *   of the selected theme.
+ * - The palette is always dark, so the status and navigation bar icons
+ *   are always light, on transparent bars, in every activity that uses
+ *   this host. They never follow the device's own light/dark setting.
  *
- * @param currentTheme active theme (Light, Dark or Night).
+ * @param currentTheme active theme mode; no longer affects the palette.
  * @param currentLanguage language code saved by the user.
  * @param systemIsDark indicates if the system is in dark mode.
- * @param onThemeCommitted callback invoked when the theme change
- *   animation covers the entire screen and the change is confirmed.
+ * @param onThemeCommitted callback invoked when the change animation
+ *   covers the entire screen.
  * @param content Compose tree of the application.
  */
 @Composable
@@ -237,15 +218,13 @@ fun ThemeSwitcherHost(
         IBMPlexSansFamily
     }
 
-    // Dynamically updates the system bars appearance (dark icons in
-    // Light theme, light icons in Dark and Night) every time the
-    // active theme changes.
-    LaunchedEffect(currentTheme) {
+    // The palette is always dark: light icons on transparent bars, once,
+    // regardless of the mode any activity passes in.
+    LaunchedEffect(Unit) {
         activity?.let { act ->
             val insetsController = WindowCompat.getInsetsController(act.window, act.window.decorView)
-            val isLightTheme = currentTheme == ThemeMode.LIGHT
-            insetsController.isAppearanceLightStatusBars = isLightTheme
-            insetsController.isAppearanceLightNavigationBars = isLightTheme
+            insetsController.isAppearanceLightStatusBars = false
+            insetsController.isAppearanceLightNavigationBars = false
         }
     }
 
@@ -332,26 +311,26 @@ private const val IconMinScale = 0.5f
  * Circular button that changes the theme with the circular animation.
  * The circle originates at the center of the button itself.
  *
+ * With a single palette the animation no longer changes anything visible;
+ * this button goes away with the mode plumbing.
+ *
  * Icon animation (synchronized with the circle via
  * [ThemeSwitchState.progress]):
  * - During the change, TWO copies of the button coexist: the one from
  *   the previous theme layer (which the circle is covering) and the
  *   one from the new theme layer (which the circle is revealing). Each
- *   copy draws the icon of ITS own theme ([LocalThemeMode]), so the
- *   icon change is done by the circle itself, without Crossfade.
+ *   copy draws the icon of ITS own theme ([LocalThemeMode]).
  * - Both copies share the same 360° spin with the Material 3
- *   "emphasized" curve: starts smooth, accelerates and settles with a
- *   long deceleration, instead of braking abruptly.
+ *   "emphasized" curve.
  * - The previous icon shrinks and fades when the spin starts.
  * - The new icon grows and appears while spinning, until it reaches
  *   its normal size just when the circle finishes.
  * - When finished, the spin reaches 360° (equivalent to 0°), so there
  *   is no visual jump when the animation is confirmed.
- * - Taps are ignored while the animation is in progress (the user
- *   must wait for it to finish before tapping again).
+ * - Taps are ignored while the animation is in progress.
  *
- * The icon color is unique across the 3 themes: `icon.active.bg`,
- * because the button is drawn directly on the screen background.
+ * The icon color is `icon.active.bg`, because the button is drawn
+ * directly on the screen background.
  *
  * - [enabled]: controls if the button responds to clicks. Useful when
  *   the button is fading with scroll and should not be interactive
