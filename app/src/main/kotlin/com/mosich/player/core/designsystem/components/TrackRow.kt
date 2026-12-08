@@ -1,7 +1,9 @@
 package com.mosich.player.core.designsystem.components
 
 import com.mosich.player.core.designsystem.theme.MosichTheme
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -19,13 +21,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -82,81 +89,67 @@ private val MoreGlyphVerticalPadding = (RowHeight - MoreGlyphSize) / 2
 /** Thickness of the left vertical bar for the current track indicator. */
 private val CurrentTrackAccentWidth = 3.dp
 
+/** Duration of the row appearance animation. */
+private const val RowAppearDurationMillis = 200
+
+/** Vertical offset for the row appearance animation. */
+private val RowAppearOffsetY = 8.dp
+
+/** Scale for the row appearance animation. */
+private const val RowAppearScale = 0.98f
+
 /**
  * Individual track row for playback lists.
  *
- * Renders a 72dp tall full-width row (edge to edge), with touch area
- * across the entire surface to start playback when tapping any part
- * of the row.
+ * Renders a 72dp tall full-width row (edge to edge), with touch area across the entire
+ * surface to start playback when tapping any part of the row.
+ *
+ * **Cardless design**: no card background, no separators. The row is transparent and shows
+ * only its content (cover, text, duration, more button).
+ *
+ * **Appearance animation**: each row fades in with a subtle vertical offset and scale when
+ * it first enters composition during a session. The animation runs only once per row per
+ * session, not on every recomposition.
  *
  * ## Visual composition
- * - **Cover art** (left, 52×52dp, 8dp corners): loaded via Coil from
- *   the cover file extracted by TagLib during scanning. If the song
- *   has no cover, a placeholder with the `surface` background and the
- *   [R.drawable.ic_music_note_filled] icon centered (26dp) is shown.
- *   The cover is vertically centered: (72 - 52) / 2 = 10dp top/bottom.
- * - **Texts** (center): title (16sp) and a second line (13sp) with the
- *   duration and the artist joined by a middle dot (·), e.g.
- *   "08:45 · Artist". The block is vertically centered within the
- *   cover's 52dp band. Both lines truncate with ellipsis if they exceed
- *   the available width (visual only, the song data is never modified).
- *   Blank tags fall back to the localized "Unknown Track" /
+ * - **Cover art** (left, 52×52dp, 8dp corners): loaded via Coil from the cover file
+ *   extracted by TagLib during scanning. If the song has no cover, a placeholder with the
+ *   `surface` background and the [R.drawable.ic_music_note_filled] icon centered (26dp) is
+ *   shown. The cover is vertically centered: (72 - 52) / 2 = 10dp top/bottom.
+ * - **Texts** (center): title (16sp) and a second line (13sp) with the duration and the
+ *   artist joined by a middle dot (·), e.g. "08:45 · Artist". The block is vertically
+ *   centered within the cover's 52dp band. Both lines truncate with ellipsis if they exceed
+ *   the available width. Blank tags fall back to the localized "Unknown Track" /
  *   "Unknown Artist" strings.
- * - **More vert icon** (far right): 24dp glyph inside a 44×72dp touch
- *   area located 15dp from the right edge (same margin as the search
- *   icon in TopActionBar). Vertically centered by construction: 24dp
- *   optical padding top and bottom (24 + 24 + 24 = 72dp). Independent
- *   [onMoreClick] callback from the row's playback tap.
+ * - **More icon** (far right): 24dp glyph inside a 44×72dp touch area located 15dp from
+ *   the right edge. Vertically centered by construction. Independent [onMoreClick] callback
+ *   from the row's playback tap.
  *
  * ## Current track indicator
- * When [isCurrentTrack] is true, a left vertical bar of
- * [CurrentTrackAccentWidth] (3dp) is drawn along the full height of
- * the row, as a purely visual overlay (does not alter the layout or
- * displace cover art or texts). The color comes from
- * [MosichTheme.colors.border.active] (maximum contrast of the active
- * theme). The actual container is NOT modified: it remains 72dp tall
- * and full-width. The indicator updates reactively according to the
- * player state (not according to user taps), so repeatedly tapping
- * the same track does not cause flickering.
+ * When [isCurrentTrack] is true, a left vertical bar of [CurrentTrackAccentWidth] (3dp) is
+ * drawn along the full height of the row, as a purely visual overlay (does not alter the
+ * layout or displace cover art or texts). The color comes from
+ * [MosichTheme.colors.border.active] (maximum contrast of the active theme).
  *
  * ## No Material ripple
- * The ripple effect on tap is disabled across the entire row and the
- * more vert button, using `indication = null` with a custom
- * InteractionSource. The click remains functional but without visual
- * touch feedback.
+ * The ripple effect on tap is disabled across the entire row and the more button, using
+ * `indication = null` with a custom InteractionSource. The click remains functional but
+ * without visual touch feedback.
  *
  * ## Cover art memory optimization
- * The cover art is loaded via [ImageRequest] with a fixed 52dp size
- * (converted to pixels according to screen density). Coil performs
- * downsampling during decode (inSampleSize) instead of loading the
- * full image and scaling it, drastically reducing the memory peak
- * when scrolling long lists. The visual result is identical (the
- * cover art is already rendered at 52×52dp).
- *
- * ## Optical separations
- * - Cover art to left edge: 24dp (same as the tab title and count margin).
- * - Cover art to texts: 16dp.
- * - Texts end padding (truncation limit before the more vert area): 15dp.
- * - Title to second line vertical separation: 4dp.
- * - Cover vertical breathing room: 10dp top and bottom.
- * - Row-to-row vertical separation: 0dp (rows touch each other).
- *
- * ## Cover art integrity guarantee
- * The cover file comes from [com.mosich.player.core.data.repository.CoverRepository],
- * which saves each cover with name = MD5(song path) + extension.
- * Coil caches by file path, and the LazyColumn containing these rows
- * uses `key = song.id`, so cover arts never cross between different
- * songs even when the user scrolls fast.
+ * The cover art is loaded via [ImageRequest] with a fixed 52dp size (converted to pixels
+ * according to screen density). Coil performs downsampling during decode (inSampleSize)
+ * instead of loading the full image and scaling it, drastically reducing the memory peak
+ * when scrolling long lists.
  *
  * @param song Song to render (domain model).
  * @param coverFile Cover file on disk (null if the song has no extracted cover).
- * @param isCurrentTrack true if this song is currently playing in the
- *                       player. Draws the left vertical accent bar.
- * @param onClick Callback invoked when tapping any part of the row.
- *                The playback logic lives in the parent screen.
- * @param onMoreClick Callback invoked when tapping the more vert icon.
- *                    No associated functionality yet (future track
- *                    options menu).
+ * @param isCurrentTrack true if this song is currently playing in the player. Draws the
+ *   left vertical accent bar.
+ * @param onClick Callback invoked when tapping any part of the row. The playback logic
+ *   lives in the parent screen.
+ * @param onMoreClick Callback invoked when tapping the more icon. No associated
+ *   functionality yet (future track options menu).
  */
 @Composable
 fun TrackRow(
@@ -179,25 +172,39 @@ fun TrackRow(
     val titleText = song.title.ifBlank { unknownTrack }
     val artistText = song.artist.ifBlank { unknownArtist }
 
+    // Appearance animation: runs only once per row per session
+    var hasAppeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        hasAppeared = true
+    }
+    val appearProgress by animateFloatAsState(
+        targetValue = if (hasAppeared) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = RowAppearDurationMillis,
+            easing = FastOutSlowInEasing
+        ),
+        label = "rowAppear"
+    )
+
     // Custom InteractionSource to disable Material ripple
     val rowInteractionSource = remember { MutableInteractionSource() }
 
-    // Row background: always the theme background color. The current
-    // track indicator is the left vertical bar drawn in drawWithContent
-    // (purely visual overlay).
-    val rowBackground = MosichTheme.colors.bg
-
     // Thumbnail size in pixels for Coil, derived from the 52dp constant.
-    // Coil performs downsampling during decode (inSampleSize) instead
-    // of loading the full image, reducing the memory peak when scrolling.
-    // The visual result is identical.
     val thumbnailPx = with(density) { CoverSize.roundToPx() }
+
+    val offsetY = RowAppearOffsetY * (1f - appearProgress)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(RowHeight)
-            .background(rowBackground)
+            .graphicsLayer {
+                alpha = appearProgress
+                translationY = with(density) { offsetY.toPx() }
+                val scale = RowAppearScale + (1f - RowAppearScale) * appearProgress
+                scaleX = scale
+                scaleY = scale
+            }
             // Left vertical bar: current track indicator.
             // Drawn AFTER the content; does not displace layout.
             .drawWithContent {
@@ -216,11 +223,9 @@ fun TrackRow(
                 indication = null,
                 onClick = onClick
             )
-            .padding(end = MoreRightEdge) // Right margin of the more vert touch area
+            .padding(end = MoreRightEdge) // Right margin of the more touch area
     ) {
         // Cover art (or placeholder if there is no cover).
-        // The cover art is vertically centered within the container:
-        // (72dp - 52dp) / 2 = 10dp top/bottom padding.
         Box(
             modifier = Modifier
                 .padding(
@@ -242,8 +247,6 @@ fun TrackRow(
             )
 
             // Cover art on top of the placeholder (only if it exists).
-            // ImageRequest with fixed size so Coil performs downsampling
-            // during decode, reducing memory.
             if (coverFile != null) {
                 val request = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                     .data(coverFile)
@@ -258,10 +261,7 @@ fun TrackRow(
             }
         }
 
-        // Text block: title + second line (duration · artist), vertically
-        // centered within the cover's 52dp band. weight(1f) limits the
-        // available width: lines that exceed the 15dp limit before the
-        // more vert area are visually truncated with "..." (ellipsis).
+        // Text block: title + second line (duration · artist), vertically centered.
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -296,17 +296,10 @@ fun TrackRow(
             )
         }
 
-        // Custom InteractionSource for more vert (no ripple)
+        // Custom InteractionSource for more (no ripple)
         val moreInteractionSource = remember { MutableInteractionSource() }
 
-        // More vert icon: 44×72dp touch area (full container height),
-        // with 24dp optical vertical padding top and bottom to center
-        // the 24dp glyph by construction (24 + 24 + 24 = 72dp). The
-        // horizontal center of the glyph is at 37dp from the right
-        // edge of the container, aligned with the TopActionBar search
-        // icon. The clickable consumes the event before it reaches the
-        // Row, so the tap on more vert does not trigger the row's
-        // playback.
+        // More icon: 44×72dp touch area, 24dp glyph centered.
         Box(
             modifier = Modifier
                 .width(MoreTouchWidth)
@@ -320,7 +313,7 @@ fun TrackRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.ic_more_vert),
+                painter = painterResource(id = R.drawable.ic_more_horiz),
                 contentDescription = stringResource(R.string.cd_more_options),
                 tint = MosichTheme.colors.icon.inactive.bg,
                 modifier = Modifier.size(MoreGlyphSize)
@@ -330,9 +323,8 @@ fun TrackRow(
 }
 
 /**
- * Formats a duration in milliseconds as visual mm:ss text (or h:mm:ss
- * if it exceeds one hour). It is only for presentation: it does not
- * modify the actual song data.
+ * Formats a duration in milliseconds as visual mm:ss text (or h:mm:ss if it exceeds one hour).
+ * It is only for presentation: it does not modify the actual song data.
  */
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000).coerceAtLeast(0L)
