@@ -175,19 +175,18 @@ No está implementado un ecualizador a nivel de aplicación.
 
 ### `app/src/main/kotlin/com/mosich/player/core/datastore/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — Preferencias respaldadas por DataStore (tema, idioma, tempo, pitch, modo vinilo, motor de procesamiento de audio, etc.).
+- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — Preferencias respaldadas por DataStore (idioma, tempo, pitch, modo vinilo, motor de procesamiento de audio, etc.).
 
 ### `app/src/main/kotlin/com/mosich/player/core/designsystem/`
 
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/EdgeToEdge.kt`** — Ayudantes de configuración de ventana edge-to-edge.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/PlaylistRow.kt`** — Composable compartido de fila de lista de reproducción.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/TrackRow.kt`** — Composable compartido de fila de pista.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt`** — Composable anfitrión de la aplicación que envuelve el contenido de las actividades, proporcionando dirección de diseño (RTL/LTR), tipografía según el idioma, configuración de barras del sistema (paleta siempre oscura) y el tema de Mosich.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt`** — Tokens de color.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt`** — Paleta de colores específica de Mosich.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt`** — Definición del tema Material 3.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeMode.kt`** — Enumeración de modo de tema (claro / oscuro / sistema).
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeSwitcher.kt`** — Ayudantes de cambio de tema.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt`** — Definiciones de tipografía (IBM Plex Sans).
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt`** — Definición del tema Material 3 (esquema siempre oscuro mapeado desde MosichColors).
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt`** — Definiciones de tipografía (IBM Plex Sans / Arabic).
 
 ### `app/src/main/kotlin/com/mosich/player/core/locale/`
 
@@ -225,7 +224,6 @@ No está implementado un ecualizador a nivel de aplicación.
 - **`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt`** — Pantalla raíz Compose con navegación inferior y slots de contenido.
 - **`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt`** — Enumeración de las pestañas de la navegación inferior.
 - **`app/src/main/kotlin/com/mosich/player/feature/main/components/BottomNavigationPanel.kt`** — Composable de la barra de navegación inferior.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/components/TopActionBar.kt`** — Composable de la barra de acciones superior.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/`
 
@@ -278,6 +276,12 @@ No está implementado un ecualizador a nivel de aplicación.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeViewModel.kt`** — ViewModel de la pestaña de inicio.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeAlbumCard.kt`** — Tarjeta de álbum usada en la pantalla de inicio.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeArtistCard.kt`** — Tarjeta de artista usada en la pantalla de inicio.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeBrandHeader.kt`** — Cabecera con isotipo/wordmark y título animado para la pantalla de inicio.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroBlurBands.kt`** — Efectos de desenfoque y bandas usados por el carrusel hero de inicio.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroCarousel.kt`** — Carrusel con pager horizontal que muestra las tarjetas hero de la pantalla de inicio.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroPage.kt`** — Composable de página individual dentro del carrusel hero de inicio.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroScrollEfect.kt`** — Efectos de zoom, seguimiento y visuales vinculados al scroll del hero de inicio.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroWipe.kt`** — Efectos de barrido/transición para el carrusel hero de inicio.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeRecentTrackRow.kt`** — Fila de pista reciente usada en la pantalla de inicio.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeSectionHeader.kt`** — Cabecera de sección usada en la pantalla de inicio.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeTrackCard.kt`** — Tarjeta de pista usada en la pantalla de inicio.
@@ -285,6 +289,7 @@ No está implementado un ecualizador a nivel de aplicación.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ResumeCard.kt`** — Tarjeta de “continuar escuchando”.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ShuffleAllButton.kt`** — Botón de reproducción aleatoria de toda la biblioteca.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/StatsPanel.kt`** — Panel de estadísticas de reproducción.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/model/HeroHeroItem.kt`** — Modelo inmutable para una tarjeta individual del carrusel hero de inicio (soporta pistas y contenido editorial futuro).
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/`
 
@@ -295,6 +300,7 @@ No está implementado un ecualizador a nivel de aplicación.
 
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Pantalla de la pestaña de pistas.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel de la pestaña de pistas.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksHeader.kt`** — Composable de cabecera para la pestaña de pistas (título, contador, efectos de desenfoque).
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
@@ -403,14 +409,6 @@ No está implementado un ecualizador a nivel de aplicación.
 ### `app/src/main/res/values-en/`
 
 - **`app/src/main/res/values-en/strings.xml`** — Recursos de cadenas en inglés.
-
-### `app/src/main/res/values-night/`
-
-- **`app/src/main/res/values-night/themes.xml`** — Recursos de tema en modo nocturno.
-
-### `app/src/main/res/values-night-v29/`
-
-- **`app/src/main/res/values-night-v29/themes.xml`** — Recursos de tema en modo nocturno para API 29+.
 
 ### `app/src/main/res/values-v29/`
 

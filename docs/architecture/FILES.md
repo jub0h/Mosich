@@ -175,19 +175,18 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/core/datastore/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — DataStore-backed preferences (theme, locale, tempo, pitch, vinyl mode, audio-processing engine, etc.).
+- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — DataStore-backed preferences (locale, tempo, pitch, vinyl mode, audio-processing engine, etc.).
 
 ### `app/src/main/kotlin/com/mosich/player/core/designsystem/`
 
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/EdgeToEdge.kt`** — Edge-to-edge window configuration helpers.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/PlaylistRow.kt`** — Shared playlist row composable.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/TrackRow.kt`** — Shared track row composable.
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt`** — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, system bar configuration (always dark palette) and the Mosich theme.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt`** — Color tokens.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt`** — Mosich-specific color palette.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt`** — Material 3 theme definition.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeMode.kt`** — Theme mode enumeration (light / dark / system).
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeSwitcher.kt`** — Theme switching helpers.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt`** — Typography definitions (IBM Plex Sans).
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt`** — Material 3 theme definition (always dark scheme mapped from MosichColors).
+- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt`** — Typography definitions (IBM Plex Sans / Arabic).
 
 ### `app/src/main/kotlin/com/mosich/player/core/locale/`
 
@@ -225,7 +224,6 @@ An application-level equalizer is not implemented.
 - **`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt`** — Root Compose screen with bottom navigation and content slots.
 - **`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt`** — Enumeration of the bottom-navigation tabs.
 - **`app/src/main/kotlin/com/mosich/player/feature/main/components/BottomNavigationPanel.kt`** — Bottom navigation bar composable.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/components/TopActionBar.kt`** — Top action bar composable.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/`
 
@@ -278,6 +276,12 @@ An application-level equalizer is not implemented.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeViewModel.kt`** — ViewModel for the home tab.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeAlbumCard.kt`** — Album card used on the home screen.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeArtistCard.kt`** — Artist card used on the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeBrandHeader.kt`** — Branded header with isotype/wordmark and animated title for the home screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroBlurBands.kt`** — Blur and band effects used by the home hero carousel.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroCarousel.kt`** — Horizontal pager carousel that displays the home hero cards.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroPage.kt`** — Individual page composable inside the home hero carousel.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroScrollEfect.kt`** — Scroll-linked zoom, follow and visual effects for the home hero.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroWipe.kt`** — Wipe/transition effects for the home hero carousel.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeRecentTrackRow.kt`** — Recent-track row used on the home screen.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeSectionHeader.kt`** — Section header used on the home screen.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeTrackCard.kt`** — Track card used on the home screen.
@@ -285,6 +289,7 @@ An application-level equalizer is not implemented.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ResumeCard.kt`** — “Resume listening” card.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ShuffleAllButton.kt`** — Shuffle-all-library button.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/StatsPanel.kt`** — Playback-statistics panel.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/model/HeroHeroItem.kt`** — Immutable model for a single card in the home hero carousel (supports tracks and future editorial content).
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/`
 
@@ -295,6 +300,7 @@ An application-level equalizer is not implemented.
 
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Tracks tab screen.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel for the tracks tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksHeader.kt`** — Header composable for the tracks tab (title, count, blur effects).
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
@@ -403,14 +409,6 @@ An application-level equalizer is not implemented.
 ### `app/src/main/res/values-en/`
 
 - **`app/src/main/res/values-en/strings.xml`** — English string resources.
-
-### `app/src/main/res/values-night/`
-
-- **`app/src/main/res/values-night/themes.xml`** — Night-mode theme resources.
-
-### `app/src/main/res/values-night-v29/`
-
-- **`app/src/main/res/values-night-v29/themes.xml`** — Night-mode theme resources for API 29+.
 
 ### `app/src/main/res/values-v29/`
 

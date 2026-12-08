@@ -63,12 +63,13 @@ private val PanelAnimMs = 420
  * - It's not a separate overlay: it's the panel that grows.
  *
  * **Insets**: the shell draws edge to edge and does not inset itself. Each piece takes what it
- * needs, so Home can run its hero under the status bar while the other tabs, the search overlay and
- * Now Playing keep their content below it. Now Playing applies its own status and navigation bar
- * insets, so the expanded panel covers the whole window without pushing its content up.
+ * needs, so Home can run its hero under the status bar and Tracks can put its pinned title at the
+ * same height, while the remaining tabs, the search overlay and Now Playing keep their content
+ * below it. Now Playing applies its own status and navigation bar insets, so the expanded panel
+ * covers the whole window without pushing its content up.
  *
- * **Top bar**: removed by the redesign. Home carries its own brand header; the other tabs already
- * show their title inside their own scroll.
+ * **Top bar**: removed by the redesign. Home carries its own brand header and Tracks its own pinned
+ * header; the remaining tabs show their title inside their own scroll.
  */
 @Composable
 fun MainScreen(
@@ -139,7 +140,13 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        // Tracks takes its own status bar inset: its background has to reach the
+                        // top of the window and its title has to land at the same height as the
+                        // Home header title. Insetting it here would push it down twice.
+                        .then(
+                            if (tab == NavTab.TRACKS) Modifier
+                            else Modifier.statusBarsPadding()
+                        )
                 ) {
                     when (tab) {
                         NavTab.TRACKS -> TracksScreen()

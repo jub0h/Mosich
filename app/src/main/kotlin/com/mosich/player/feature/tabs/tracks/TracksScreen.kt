@@ -8,12 +8,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import com.mosich.player.core.designsystem.components.TrackRow
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.tracks.components.TracksHeader
@@ -27,9 +24,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * building the queue with queueId QUEUE_TRACKS_BY_DATE so that the playback order respects
  * the visual order.
  *
- * **Header transformation**: the header starts expanded (title + count) and transforms to
- * compact (just title with blur background) as the user scrolls. The transformation is driven
- * by the scroll progress of the LazyColumn.
+ * **Static header**: the header is pinned above the list and does not react to scroll. Its title
+ * keeps the same size and position at all times and matches the Home brand header title, with the
+ * track count right below it.
+ *
+ * **Insets**: this tab draws edge to edge. The shell does not inset it, so the background reaches
+ * the top of the window and [TracksHeader] takes the status bar inset itself. The list lives below
+ * the header, so no row ever runs under the status bar. The window level setup that keeps OEM
+ * scrims, force dark and cutout out of the way is applied once in configureEdgeToEdge().
  *
  * **Current track indicator**: each [TrackRow] receives a boolean [TrackRow.isCurrentTrack]
  * that indicates whether that song is the one currently playing. The indicator updates in
@@ -66,36 +68,13 @@ fun TracksScreen(
     // Reactive Flow from the controller: mediaId of the track currently playing
     val currentPlayingMediaId by viewModel.currentMediaId.collectAsState()
 
-    // Calculate scroll progress for the header transformation
-    val headerHeightPx = with(LocalDensity.current) { 130.dp.toPx() }
-    val scrollProgressState = remember(headerHeightPx) {
-        derivedStateOf {
-            if (headerHeightPx <= 0f) {
-                0f
-            } else {
-                val offset: Float = if (listState.firstVisibleItemIndex == 0) {
-                    listState.firstVisibleItemScrollOffset.toFloat()
-                } else {
-                    headerHeightPx
-                }
-                (offset / headerHeightPx).coerceIn(0f, 1f)
-            }
-        }
-    }
-    val scrollProgressProvider: () -> Float = remember(scrollProgressState) {
-        { scrollProgressState.value }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundColor)
     ) {
-        // Fixed header that transforms on scroll
-        TracksHeader(
-            trackCount = sortedSongs.size,
-            scrollProgress = scrollProgressProvider
-        )
+        // Pinned header: title and count, unaffected by scroll
+        TracksHeader(trackCount = sortedSongs.size)
 
         // Track list
         LazyColumn(
