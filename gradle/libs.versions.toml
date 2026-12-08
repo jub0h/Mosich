@@ -11,7 +11,7 @@ room3 = "3.0.3"
 sqlite = "2.7.1"
 media3 = "1.11.1"
 coil = "3.6.3"
-ktaglib = "2.0.0"
+ktaglib = "3.0.0"
 hilt = "2.60.1"
 coreSplashscreen = "1.2.0"
 
