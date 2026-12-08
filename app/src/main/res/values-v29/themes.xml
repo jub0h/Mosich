@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ComposeEmptyActivity" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.ComposeEmptyActivity" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
@@ -11,16 +11,16 @@
     </style>
 
     <style name="Theme.Splash" parent="Theme.ComposeEmptyActivity">
-        <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:windowBackground">#FF000000</item>
 
         <!-- core-splashscreen (compat) configuration: API 27-30. -->
-        <item name="windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="windowSplashScreenBackground">#FF000000</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
         <item name="windowSplashScreenAnimationDuration">300</item>
         <item name="postSplashScreenTheme">@style/Theme.ComposeEmptyActivity</item>
 
         <!-- Platform splash configuration: API 31+. -->
-        <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
+        <item name="android:windowSplashScreenBackground">#FF000000</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mosich_splash</item>
         <item name="android:windowSplashScreenAnimationDuration">300</item>
 
