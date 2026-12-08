@@ -1,6 +1,5 @@
 package com.mosich.player.feature.tabs.tracks
 
-import com.mosich.player.core.designsystem.theme.MosichTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import com.mosich.player.R
+import androidx.compose.ui.unit.dp
 import com.mosich.player.core.designsystem.components.TrackRow
+import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.tracks.components.TracksHeader
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -73,7 +73,7 @@ fun TracksScreen(
             if (headerHeightPx <= 0f) {
                 0f
             } else {
-                val offset = if (listState.firstVisibleItemIndex == 0) {
+                val offset: Float = if (listState.firstVisibleItemIndex == 0) {
                     listState.firstVisibleItemScrollOffset.toFloat()
                 } else {
                     headerHeightPx
