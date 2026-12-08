@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -36,6 +37,8 @@ import com.mosich.player.core.model.Album
 import com.mosich.player.core.model.Song
 import com.mosich.player.feature.tabs.albums.components.AlbumCard
 import com.mosich.player.feature.tabs.home.components.HomeArtistCard
+import com.mosich.player.feature.tabs.home.components.HomeBrandHeader
+import com.mosich.player.feature.tabs.home.components.HomeHeaderHeight
 import com.mosich.player.feature.tabs.home.components.HomeHeroCarousel
 import com.mosich.player.feature.tabs.home.components.HomeRecentTrackRow
 import com.mosich.player.feature.tabs.home.components.HomeSectionHeader
@@ -55,9 +58,6 @@ private val HomeBottomPadding = 8.dp
 private val HomeSectionStartPadding = 24.dp
 private val HomeSectionEndPadding = 20.dp
 
-/** Clearance for the overlaid top action bar, needed only when no hero precedes the statistics. */
-private val HomeTopBarClearance = 51.dp
-
 /**
  * Home is being redesigned UI-first: the layout lands before the playback wiring, so every Home
  * action is deliberately inert for now and routed through this single declaration. The wiring
@@ -66,9 +66,22 @@ private val HomeTopBarClearance = 51.dp
  */
 private val InertAction: () -> Unit = {}
 
+/**
+ * Home tab of Mosich.
+ *
+ * The hero runs under the status bar and the brand header floats over it, so the screen title lives
+ * in the header once the hero has scrolled away. The in-list title is only kept when there is no
+ * hero, where the header never leaves the mark.
+ *
+ * @param modifier Optional Compose modifier.
+ * @param isObscured Whether another surface currently covers Home, read at call time, so the hero
+ *   stops turning the carousel behind it.
+ * @param viewModel Home ViewModel.
+ */
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
+    isObscured: () -> Boolean = { false },
     viewModel: HomeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,14 +96,16 @@ fun HomeScreen(
     val timeLabel = stringResource(R.string.home_hours_listened)
 
     val listState = rememberLazyListState()
+    val hasHero = heroItems.isNotEmpty()
 
     // The hero leaves the screen over its own height. Once it is no longer the first visible item
-    // it has fully gone, whatever the list scrolled afterwards.
+    // it has fully gone, whatever the list scrolled afterwards. Without a hero there is nothing to
+    // scroll away, so the header stays on the mark.
     val heroHeight = homeHeroHeight()
     val collapseDistancePx = with(LocalDensity.current) { heroHeight.toPx() }
-    val heroScrollProgressState = remember(collapseDistancePx) {
+    val heroScrollProgressState = remember(collapseDistancePx, hasHero) {
         derivedStateOf {
-            if (collapseDistancePx <= 0f) {
+            if (!hasHero || collapseDistancePx <= 0f) {
                 0f
             } else {
                 val offset = if (listState.firstVisibleItemIndex == 0) {
@@ -119,13 +134,14 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = HomeBottomPadding),
             verticalArrangement = Arrangement.spacedBy(28.dp)
         ) {
-            if (heroItems.isNotEmpty()) {
+            if (hasHero) {
                 item(key = "hero") {
                     HomeHeroCarousel(
                         items = heroItems,
                         coverFileOf = viewModel::coverFile,
                         onActionClick = InertAction,
-                        heroScrollProgress = heroScrollProgressProvider
+                        heroScrollProgress = heroScrollProgressProvider,
+                        isObscured = isObscured
                     )
                 }
             }
@@ -137,14 +153,17 @@ fun HomeScreen(
                         .padding(
                             start = HomeSectionStartPadding,
                             end = HomeSectionEndPadding,
-                            top = if (heroItems.isEmpty()) HomeTopBarClearance else 0.dp
+                            top = if (hasHero) 0.dp else HomeHeaderHeight
                         )
                 ) {
-                    Text(
-                        text = stringResource(R.string.home_screen_placeholder),
-                        style = screenTitle(),
-                        color = screenTitleColor
-                    )
+                    // With a hero, the header already carries this title once it scrolls away.
+                    if (!hasHero) {
+                        Text(
+                            text = stringResource(R.string.home_screen_placeholder),
+                            style = screenTitle(),
+                            color = screenTitleColor
+                        )
+                    }
 
                     Text(
                         text = stringResource(R.string.home_your_activity),
@@ -232,6 +251,12 @@ fun HomeScreen(
                 }
             }
         }
+
+        HomeBrandHeader(
+            progress = heroScrollProgressProvider,
+            overArtwork = hasHero,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
     }
 }
 

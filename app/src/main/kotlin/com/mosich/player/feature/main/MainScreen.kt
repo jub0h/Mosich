@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mosich.player.feature.main.components.BottomNavigationPanel
-import com.mosich.player.feature.main.components.TopActionBar
 import com.mosich.player.feature.playback.ui.MiniPlayer
 import com.mosich.player.feature.playback.ui.NowPlayingScreen
 import com.mosich.player.feature.playback.ui.PlayerViewModel
@@ -62,13 +60,24 @@ private val PanelAnimMs = 420
  * The unified bottom panel **stretches** up to Now Playing:
  * - Same Surface: height, corners and color animate together.
  * - Mini + nav fade out; Now Playing content appears.
- * - It's not a separate overlay: it's the panel that grows (as in the reference video).
+ * - It's not a separate overlay: it's the panel that grows.
+ *
+ * **Insets**: the shell draws edge to edge and does not inset itself. Each piece takes what it
+ * needs, so Home can run its hero under the status bar while the other tabs, the search overlay and
+ * Now Playing keep their content below it. Now Playing applies its own status and navigation bar
+ * insets, so the expanded panel covers the whole window without pushing its content up.
+ *
+ * **Top bar**: removed by the redesign. Home carries its own brand header; the other tabs already
+ * show their title inside their own scroll.
  */
 @Composable
 fun MainScreen(
     playerViewModel: PlayerViewModel = viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
+
+    // The redesign removed the top bar, which was the only trigger for search. The overlay and its
+    // state are kept wired so the next phase only has to connect its new entry point.
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -85,7 +94,6 @@ fun MainScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
-            .statusBarsPadding()
     ) {
         val fullHeight = maxHeight
         val collapsedHeight = if (playerState.isVisible) 194.dp else 130.dp
@@ -125,27 +133,24 @@ fun MainScreen(
                 .fillMaxSize()
                 .padding(top = 0.dp, bottom = listBottomPadding)
         ) { tab ->
-            when (tab) {
-                NavTab.HOME -> HomeScreen()
-                NavTab.TRACKS -> TracksScreen()
-                NavTab.ALBUMS -> AlbumsScreen()
-                NavTab.ARTISTS -> ArtistsScreen()
-                NavTab.PLAYLISTS -> PlaylistScreen()
+            if (tab == NavTab.HOME) {
+                HomeScreen(isObscured = { isNowPlayingOpen || isSearchOpen })
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                ) {
+                    when (tab) {
+                        NavTab.TRACKS -> TracksScreen()
+                        NavTab.ALBUMS -> AlbumsScreen()
+                        NavTab.ARTISTS -> ArtistsScreen()
+                        NavTab.PLAYLISTS -> PlaylistScreen()
+                        // Handled above: its hero runs under the status bar.
+                        NavTab.HOME -> Unit
+                    }
+                }
             }
-        }
-
-        val topBarAlpha by animateFloatAsState(
-            targetValue = if (expandFraction > 0.25f) 0f else 1f,
-            animationSpec = tween(220),
-            label = "topBarAlpha"
-        )
-        if (topBarAlpha > 0.01f) {
-            TopActionBar(
-                onSearchClick = { isSearchOpen = true },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .graphicsLayer { alpha = topBarAlpha }
-            )
         }
 
         // Single panel that stretches

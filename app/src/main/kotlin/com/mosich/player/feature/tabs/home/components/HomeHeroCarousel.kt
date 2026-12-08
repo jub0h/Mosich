@@ -102,15 +102,17 @@ internal fun heroArtworkRequest(context: Context, cover: File, size: IntSize): I
  *
  * The automatic advance is a composition-scoped loop, never a global timer. It is cancelled and
  * restarted whenever the finger lands, the app goes to the background or the card count changes,
- * which is also what reschedules the dwell after a manual swipe instead of stacking loops.
+ * which is also what reschedules the dwell after a manual swipe instead of stacking loops. It also
+ * holds while the hero has scrolled away or another surface covers Home.
  *
  * The whole pager carries the scroll-away effect, so the cards leave as one cover rather than each
- * page fading on its own, and the same progress that drives it holds the automatic advance.
+ * page fading on its own.
  *
  * @param items Cards to offer, in order. An empty list renders nothing.
  * @param coverFileOf Resolves a library path to its cached artwork, as the other Home sections do.
  * @param onActionClick Invoked when a card's pill is pressed.
  * @param heroScrollProgress How far the hero has scrolled away, from 0 to 1, read at call time.
+ * @param isObscured Whether another surface covers Home right now, read at call time.
  * @param modifier Optional Compose modifier.
  */
 @Composable
@@ -119,6 +121,7 @@ fun HomeHeroCarousel(
     coverFileOf: (String) -> File?,
     onActionClick: () -> Unit,
     heroScrollProgress: () -> Float,
+    isObscured: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
@@ -150,7 +153,7 @@ fun HomeHeroCarousel(
         if (isSingleItem || isDragged || !isResumed) return@LaunchedEffect
         while (true) {
             delay(HeroAdvanceMillis)
-            if (heroScrollProgress() > HeroStillFrom) continue
+            if (isObscured() || heroScrollProgress() > HeroStillFrom) continue
             pagerState.animateScrollToPage(
                 page = pagerState.currentPage + 1,
                 animationSpec = tween(HeroSlideMillis, easing = HeroSlideEasing)

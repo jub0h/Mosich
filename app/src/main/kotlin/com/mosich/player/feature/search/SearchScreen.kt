@@ -5,22 +5,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,6 +29,7 @@ import com.mosich.player.R
 import com.mosich.player.core.designsystem.components.PlaylistRow
 import com.mosich.player.core.designsystem.components.TrackRow
 import androidx.lifecycle.viewmodel.compose.viewModel
+
 /**
  * Global search screen of Mosich.
  *
@@ -54,6 +54,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * Each [TrackRow] receives `isCurrentTrack` connected to the
  * `currentMediaId` Flow of [PlaybackController], so the indicator
  * updates in real time even if playback started from another screen.
+ *
+ * ## Insets
+ * The shell draws edge to edge, so this overlay takes the status bar inset itself: the background
+ * still covers the whole window while the field and the results stay below the bar.
  *
  * @param onClose Callback invoked when the user closes the search
  *                screen.
@@ -82,6 +86,7 @@ fun SearchScreen(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundColor)
+            .windowInsetsPadding(WindowInsets.statusBars)
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         // Search field
@@ -151,7 +156,7 @@ fun SearchScreen(
                             coverFile = coverFile,
                             isCurrentTrack = isCurrentTrack,
                             onClick = { viewModel.onSongClick(song, songs) },
-                            onMoreClick = { /* TODO: context menu */ }
+                            onMoreClick = { /* context menu: later phase */ }
                         )
                     }
 
