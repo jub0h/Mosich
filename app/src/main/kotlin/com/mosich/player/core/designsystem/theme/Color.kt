@@ -29,7 +29,7 @@ import androidx.compose.ui.graphics.Color
 // (for example, white at 12%). They are drawn over the content.
 
 /** The Mosich palette. */
-val NightMosichColors = MosichColors(
+val MosichPalette = MosichColors(
     bg = Color(0xFF000000),
     surface = Color(0xFF121212),
     e1 = Color(0xFF1A1A1A),

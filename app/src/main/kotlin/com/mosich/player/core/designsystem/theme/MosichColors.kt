@@ -272,7 +272,7 @@ class StatusColors(
 
 /**
  * All semantic tokens of Mosich. Obtain with [MosichTheme.colors]; the
- * values live in Color.kt.
+ * values live in Color.kt as [MosichPalette].
  */
 @Immutable
 class MosichColors(
@@ -313,7 +313,7 @@ class MosichColors(
 // -------------------------------------------------------------------------
 
 /** Active palette. Provided in [MosichMusicTheme]. */
-val LocalMosichColors = compositionLocalOf { NightMosichColors }
+val LocalMosichColors = compositionLocalOf { MosichPalette }
 
 /**
  * Access point to the theme tokens:

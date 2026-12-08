@@ -2,11 +2,9 @@ package com.mosich.player.feature.onboarding
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,8 +27,7 @@ import com.mosich.player.core.datastore.AppPreferences
 import com.mosich.player.core.locale.LocaleManager
 import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.core.designsystem.configureEdgeToEdge
-import com.mosich.player.core.designsystem.theme.ThemeMode
-import com.mosich.player.core.designsystem.theme.ThemeSwitcherHost
+import com.mosich.player.core.designsystem.theme.MosichAppHost
 import com.mosich.player.feature.onboarding.components.OnboardingBackdrop
 import com.mosich.player.feature.onboarding.state.OnboardingPhase
 import kotlinx.coroutines.launch
@@ -43,7 +39,7 @@ import javax.inject.Inject
  *
  * Phases (see [OnboardingPhase]):
  * - WELCOME: introduction, only while setup is not completed.
- * - PERMISSIONS: permissions plus language and theme. Shown when setup is not
+ * - PERMISSIONS: permissions plus language. Shown when setup is not
  *   completed (after tapping Start), or when setup is completed but a required
  *   permission has been revoked.
  * - SCANNING: MediaStore synchronization with no fixed duration; when it
@@ -58,7 +54,7 @@ import javax.inject.Inject
  *
  * Splash handoff:
  * - The system splash is configured via Theme.Splash in resources (bg color
- *   matching the theme's bg token and the matching isotype drawable).
+ *   matching the palette's bg token and the matching isotype drawable).
  * - installSplashScreen() keeps the splash visible until the first Compose
  *   frame has been drawn.
  * - setOnExitAnimationListener fades out the splash's iconView and removes
@@ -76,7 +72,7 @@ import javax.inject.Inject
  *   through End, with a simultaneous fade.
  * - Any other change (for example Permissions -> Scanning): plain fade.
  *
- * RTL: the current language is passed to ThemeSwitcherHost, which flips the
+ * RTL: the current language is passed to MosichAppHost, which flips the
  * Compose layout direction through LocalLayoutDirection when needed (Arabic).
  * Compatible with API 27-37 without crashes.
  */
@@ -89,7 +85,6 @@ class OnboardingActivity : ComponentActivity() {
 
     private var phase by mutableStateOf(OnboardingPhase.WELCOME)
     private var resumeTick by mutableIntStateOf(0)
-    private var systemIsDark = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleManager.wrapContext(newBase))
@@ -119,9 +114,6 @@ class OnboardingActivity : ComponentActivity() {
             }
         }
 
-        systemIsDark = isSystemDark()
-        val initialTheme = preferences.getThemeModeBlocking()
-            ?: if (systemIsDark) ThemeMode.DARK else ThemeMode.LIGHT
         val currentLanguage = preferences.getLanguageBlocking()
 
         phase = savedInstanceState?.getString(KEY_PHASE)
@@ -129,18 +121,7 @@ class OnboardingActivity : ComponentActivity() {
             ?: defaultPhase()
 
         setContent {
-            var theme by remember { mutableStateOf(initialTheme) }
-            val scope = rememberCoroutineScope()
-
-            ThemeSwitcherHost(
-                currentTheme = theme,
-                currentLanguage = currentLanguage,
-                systemIsDark = systemIsDark,
-                onThemeCommitted = { newTheme ->
-                    theme = newTheme
-                    scope.launch { preferences.setThemeMode(newTheme) }
-                }
-            ) {
+            MosichAppHost(currentLanguage = currentLanguage) {
                 Box(Modifier.fillMaxSize()) {
                     // Persistent layer: lives outside AnimatedContent so phase
                     // changes never restart the backdrop animation.
@@ -168,10 +149,6 @@ class OnboardingActivity : ComponentActivity() {
         !PermissionHandler.hasRequiredPermissions(this) -> OnboardingPhase.PERMISSIONS
         else -> OnboardingPhase.SCANNING
     }
-
-    private fun isSystemDark(): Boolean =
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
 
     @Composable
     private fun OnboardingContent() {

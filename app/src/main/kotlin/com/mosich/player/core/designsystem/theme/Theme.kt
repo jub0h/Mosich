@@ -16,15 +16,6 @@ import androidx.compose.runtime.remember
 // (see MosichColors.kt). Only the locals that are not colors live here.
 
 /**
- * Theme mode of the current composition.
- *
- * Mosich has a single theme, so this always resolves to [ThemeMode.NIGHT].
- * The local and the enum are still in place while the mode plumbing is
- * dismantled; both go away with it.
- */
-val LocalThemeMode = compositionLocalOf { ThemeMode.NIGHT }
-
-/**
  * Active font family according to the current language.
  * IBM Plex Sans for non-Arabic languages; IBM Plex Sans Arabic for Arabic.
  */
@@ -45,7 +36,7 @@ val LocalAppFontFamily = compositionLocalOf { IBMPlexSansFamily }
 //   cards); the `surfaceContainer*` run through e1..e3 so that dialogs,
 //   menus and sheets do not fall into the Material default tinted grays.
 // - `tertiary` = success.fg and `error` = error.fg: they work as a
-//   text/icon color on any layer. Their `on*` is the theme background.
+//   text/icon color on any layer. Their `on*` is the palette background.
 // - `outline`/`outlineVariant` = decorative borders of surface and e1.
 // - `inverseSurface`/`inverseOnSurface` = primary text / inverse text
 //   (inverted snackbars).
@@ -97,38 +88,30 @@ private fun MosichColors.toMaterialColorScheme(): ColorScheme =
 /**
  * Main Mosich theme.
  *
- * Mosich has a single palette, so this always applies it on a dark
- * Material scheme. Dynamic colors are deliberately disabled: Mosich always
- * uses its own colors.
+ * Mosich has a single palette, applied on a dark Material scheme. Dynamic
+ * colors are deliberately disabled: Mosich always uses its own colors.
  *
  * Provides:
  * - [LocalMosichColors] (access with `MosichTheme.colors`): the semantic
  *   tokens of the palette.
- * - [LocalThemeMode]: kept while the mode plumbing is dismantled.
- * - The `MaterialTheme` with the color scheme mapped from the tokens
- *   and the typography built with [LocalAppFontFamily], provided by
- *   ThemeSwitcherHost according to the active language (IBM Plex Sans or
+ * - The `MaterialTheme` with the color scheme mapped from the tokens and
+ *   the typography built with [LocalAppFontFamily], provided by
+ *   [MosichAppHost] according to the active language (IBM Plex Sans or
  *   IBM Plex Sans Arabic).
  *
- * @param themeMode Ignored. The parameter keeps existing call sites
- *   compiling until the mode plumbing is removed.
  * @param content Compose tree to theme.
  */
 @Composable
 fun MosichMusicTheme(
-    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode,
     content: @Composable () -> Unit
 ) {
-    val colors = NightMosichColors
+    val colors = MosichPalette
     val colorScheme = remember { colors.toMaterialColorScheme() }
 
     // Build typography using the family provided by LocalAppFontFamily
     val typography = buildTypography(LocalAppFontFamily.current)
 
-    CompositionLocalProvider(
-        LocalThemeMode provides ThemeMode.NIGHT,
-        LocalMosichColors provides colors
-    ) {
+    CompositionLocalProvider(LocalMosichColors provides colors) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,

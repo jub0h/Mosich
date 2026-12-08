@@ -14,7 +14,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +52,6 @@ import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.feature.onboarding.components.CapsuleButton
 import com.mosich.player.feature.onboarding.components.PermissionState
 import com.mosich.player.feature.onboarding.components.SetupCard
-import com.mosich.player.core.designsystem.theme.ThemeToggleButton
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -77,8 +75,8 @@ private class PermissionCardSpec(
 private val panelCardSpacing = 3.dp
 
 /**
- * Scroll distance (in dp) over which the top icons (arrow and moon)
- * fade out completely when scrolling content up.
+ * Scroll distance (in dp) over which the back arrow fades out completely
+ * when scrolling content up.
  */
 private val iconFadeDistance = 80.dp
 
@@ -108,17 +106,13 @@ private const val finishButtonAnimDuration = 300
  *   Each card shows a status icon: red X (DENIED) or green check
  *   (GRANTED) with smooth transition (Crossfade).
  * - Android 13+ notice only on API 33+, as an independent card.
- * - Top-left: back arrow to welcome.
- * - Top-right: theme change button. Both icons share the same top
- *   padding to be aligned on the same horizontal line and fade
- *   smoothly when scrolling content up. They only respond to clicks
- *   when fully visible (alpha = 1); while fading they are disabled.
+ * - Top-left: back arrow to welcome. It fades smoothly when scrolling
+ *   content up and only responds to clicks when fully visible (alpha = 1).
  * - Top fade gradient that prevents content from being cut off
  *   abruptly when reaching the status bar.
  * - Language section below permissions, also in joined panel; each
- *   card shows the globe icon with the colors of the active theme.
- *   When choosing one it is saved and the Activity is recreated to
- *   apply it.
+ *   card shows the globe icon with the palette colors. When choosing
+ *   one it is saved and the Activity is recreated to apply it.
  * - "Finish" appears at the end of the scroll, 7dp below the last
  *   language card, only when mandatory permissions are granted, with
  *   fade + vertical slide animation.
@@ -131,10 +125,9 @@ private const val finishButtonAnimDuration = 300
  * gradient paints the background color, so scrolled content dissolves instead
  * of being cut abruptly.
  *
- * Section titles and the shield icon use text.primary of the active theme.
- * Subtitles and card bodies use the secondary text token. The "Finish" capsule
- * adapts to the theme via the colorScheme semantic slots, so this screen does
- * not need to receive the active theme as a parameter.
+ * Section titles and the shield icon use the primary text token; subtitles and
+ * card bodies use the secondary one. The "Finish" capsule takes its colors from
+ * the Material scheme mapped from the palette.
  */
 @Composable
 fun SetupScreen(
@@ -384,7 +377,7 @@ fun SetupScreen(
             }
         }
 
-        // Layer 2: top fade (above content, below icons)
+        // Layer 2: top fade (above content, below the arrow)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -392,7 +385,7 @@ fun SetupScreen(
                 .background(topFadeBrush)
         )
 
-        // Layer 3: fixed icons with dynamic fade, only enabled when alpha = 1
+        // Layer 3: fixed back arrow with dynamic fade, only enabled when alpha = 1
         IconButton(
             onClick = onBack,
             enabled = iconsEnabled,
@@ -407,13 +400,5 @@ fun SetupScreen(
                 tint = MosichTheme.colors.icon.inactive.bg
             )
         }
-
-        ThemeToggleButton(
-            enabled = iconsEnabled,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 8.dp)
-                .alpha(iconAlpha)
-        )
     }
 }
