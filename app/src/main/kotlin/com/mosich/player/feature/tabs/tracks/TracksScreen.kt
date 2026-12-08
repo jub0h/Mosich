@@ -1,7 +1,8 @@
 package com.mosich.player.feature.tabs.tracks
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -9,8 +10,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import com.mosich.player.core.designsystem.components.TrackRow
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.tracks.components.TracksHeader
@@ -24,14 +30,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * building the queue with queueId QUEUE_TRACKS_BY_DATE so that the playback order respects
  * the visual order.
  *
- * **Static header**: the header is pinned above the list and does not react to scroll. Its title
- * keeps the same size and position at all times and matches the Home brand header title, with the
- * track count right below it.
+ * **Full bleed list**: the list fills the whole tab, from the top of the window down. Rows scroll
+ * under the status bar and under the header text instead of stopping below it. The header is an
+ * overlay drawn on top, and [TracksHeader] paints the fading scrim that keeps its title and count
+ * readable over whatever is passing underneath.
  *
- * **Insets**: this tab draws edge to edge. The shell does not inset it, so the background reaches
- * the top of the window and [TracksHeader] takes the status bar inset itself. The list lives below
- * the header, so no row ever runs under the status bar. The window level setup that keeps OEM
- * scrims, force dark and cutout out of the way is applied once in configureEdgeToEdge().
+ * **Static header**: the header does not react to scroll. Its title keeps the same size and
+ * position at all times and matches the Home brand header title, with the track count right below
+ * it. Its measured height becomes the top content padding of the list, so the first row still
+ * starts below the header at rest and the arrangement follows the status bar inset and the system
+ * font scale without hardcoded offsets.
+ *
+ * **Insets**: this tab draws edge to edge. The shell does not inset it, so both the background and
+ * the rows reach the top of the window, and the header takes the status bar inset itself. The
+ * window level setup that keeps OEM scrims, force dark and cutout out of the way is applied once in
+ * configureEdgeToEdge().
  *
  * **Current track indicator**: each [TrackRow] receives a boolean [TrackRow.isCurrentTrack]
  * that indicates whether that song is the one currently playing. The indicator updates in
@@ -68,18 +81,23 @@ fun TracksScreen(
     // Reactive Flow from the controller: mediaId of the track currently playing
     val currentPlayingMediaId by viewModel.currentMediaId.collectAsState()
 
-    Column(
+    // Measured height of the header overlay, including the status bar inset it takes itself.
+    // The list reserves it as top content padding so the first row starts below the header,
+    // while scrolling still carries the rows underneath it.
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeight = with(density) { headerHeightPx.toDp() }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundColor)
     ) {
-        // Pinned header: title and count, unaffected by scroll
-        TracksHeader(trackCount = sortedSongs.size)
-
-        // Track list
+        // Track list: fills the tab and scrolls under the header and the status bar
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = headerHeight)
         ) {
             itemsIndexed(
                 items = sortedSongs,
@@ -103,5 +121,14 @@ fun TracksScreen(
                 )
             }
         }
+
+        // Header overlay: pinned title and count, with its own fading scrim.
+        // It has no pointer input, so drags and taps go through to the list underneath.
+        TracksHeader(
+            trackCount = sortedSongs.size,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { headerHeightPx = it.height }
+        )
     }
 }

@@ -3,16 +3,22 @@ package com.mosich.player.feature.tabs.tracks.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,14 +42,36 @@ private val HeaderHorizontalPadding = 24.dp
 /** Gap between the bottom of the title slot and the track count. */
 private val CountTopPadding = 3.dp
 
-/** Space kept between the header and the first track row. */
+/**
+ * Space kept between the count and the first track row. It is also the tail of the scrim: the
+ * fade runs from the bottom of the count to the bottom of the header, so rows dissolve into the
+ * background instead of ending on a visible line.
+ */
 private val HeaderBottomPadding = 24.dp
 
+/** Scrim opacity at the very top of the window, where the status bar sits. */
+private const val ScrimTopAlpha = 0.92f
+
+/** Scrim opacity where the status bar ends and the title band begins. */
+private const val ScrimStatusBarAlpha = 0.78f
+
+/** Scrim opacity at the bottom of the count, where the fade tail starts. */
+private const val ScrimContentAlpha = 0.42f
+
 /**
- * Static header of the Tracks tab: screen title plus track count.
+ * Static header of the Tracks tab: screen title plus track count, drawn over the track list.
  *
  * It does not react to scroll. The title keeps its size, weight and position whether the list is at
- * the top or at the end, and the count stays right below it.
+ * the top or at the end, and the count stays right below it. The list scrolls underneath, so this
+ * header paints its own scrim: a vertical gradient of the theme background that is nearly solid
+ * under the status bar, loosens across the title and the count, and disappears at the end of the
+ * bottom padding. Rows stay visible while they pass behind the letters and dissolve before they
+ * reach the status bar icons.
+ *
+ * The gradient is anchored to the real status bar inset rather than to a fixed fraction of the
+ * header, so it reads the same on tall notches, short bars and any font scale. It is a plain
+ * gradient over an opaque background, not an alpha mask on the list: no offscreen buffer, no
+ * RenderEffect, and the same result from API 27 up.
  *
  * **Insets**: the tab draws edge to edge, so this header takes the status bar inset itself. Its
  * title slot reproduces the Home brand header (24dp side padding, 14dp below the status bar, 40dp
@@ -54,7 +82,8 @@ private val HeaderBottomPadding = 24.dp
  * with the text instead of clipping it.
  *
  * @param trackCount Number of tracks in the library.
- * @param modifier Optional Compose modifier.
+ * @param modifier Optional Compose modifier. The caller measures this header to reserve its height
+ *   as the top content padding of the list.
  */
 @Composable
 fun TracksHeader(
@@ -63,6 +92,12 @@ fun TracksHeader(
 ) {
     val titleColor = MosichTheme.colors.text.primary
     val countColor = MosichTheme.colors.text.secondary
+    val scrimColor = MosichTheme.colors.bg
+
+    // Read before the inset padding below consumes it, so the scrim can anchor to the real bar.
+    val layoutDirection = LocalLayoutDirection.current
+    val statusBarTopPx = WindowInsets.statusBars.getTop(layoutDirection).toFloat()
+    val fadeTailPx = with(LocalDensity.current) { HeaderBottomPadding.toPx() }
 
     // Same style the Home brand header gives to its screen title.
     val titleStyle = TextStyle(
@@ -76,6 +111,32 @@ fun TracksHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // Before statusBarsPadding on purpose: the scrim has to cover the status bar band too.
+            .drawBehind {
+                if (size.height <= 0f) return@drawBehind
+
+                val tailStop = (1f - fadeTailPx / size.height).coerceIn(0f, 1f)
+                val statusStop = (statusBarTopPx / size.height).coerceIn(0f, tailStop)
+
+                val stops = buildList(4) {
+                    add(0f to scrimColor.copy(alpha = ScrimTopAlpha))
+                    // A window without a status bar inset would repeat the 0f stop.
+                    if (statusStop > 0f) {
+                        add(statusStop to scrimColor.copy(alpha = ScrimStatusBarAlpha))
+                    }
+                    add(tailStop to scrimColor.copy(alpha = ScrimContentAlpha))
+                    // Same hue at zero alpha: fading to transparent black would grey the tail.
+                    add(1f to scrimColor.copy(alpha = 0f))
+                }
+
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = stops.toTypedArray(),
+                        startY = 0f,
+                        endY = size.height
+                    )
+                )
+            }
             .statusBarsPadding()
     ) {
         Box(
