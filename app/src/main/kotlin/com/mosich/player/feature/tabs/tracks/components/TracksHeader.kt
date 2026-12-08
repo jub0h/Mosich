@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -94,10 +93,12 @@ fun TracksHeader(
     val countColor = MosichTheme.colors.text.secondary
     val scrimColor = MosichTheme.colors.bg
 
-    // Read before the inset padding below consumes it, so the scrim can anchor to the real bar.
-    val layoutDirection = LocalLayoutDirection.current
-    val statusBarTopPx = WindowInsets.statusBars.getTop(layoutDirection).toFloat()
-    val fadeTailPx = with(LocalDensity.current) { HeaderBottomPadding.toPx() }
+    // Captured here, read inside the draw block: an inset change repaints the scrim without
+    // recomposing the header. The top inset needs a Density, not a LayoutDirection, because it
+    // does not flip with RTL. The padding below only consumes the inset for its children.
+    val density = LocalDensity.current
+    val statusBars = WindowInsets.statusBars
+    val fadeTailPx = with(density) { HeaderBottomPadding.toPx() }
 
     // Same style the Home brand header gives to its screen title.
     val titleStyle = TextStyle(
@@ -115,6 +116,7 @@ fun TracksHeader(
             .drawBehind {
                 if (size.height <= 0f) return@drawBehind
 
+                val statusBarTopPx = statusBars.getTop(density).toFloat()
                 val tailStop = (1f - fadeTailPx / size.height).coerceIn(0f, 1f)
                 val statusStop = (statusBarTopPx / size.height).coerceIn(0f, tailStop)
 
