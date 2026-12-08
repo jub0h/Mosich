@@ -1,9 +1,13 @@
 package com.mosich.player.feature.tabs.home.components
 
 import android.content.res.Configuration
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,13 +21,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +77,9 @@ private val HeroPillTouchHeight = 48.dp
  */
 private val HeroPillTouchBleed = (HeroPillTouchHeight - HeroPillHeight) / 2f
 
+/** How far the pill gives under the finger. */
+private const val HeroPillPressScale = 0.96f
+
 private val HeroPillFill = Color.White.copy(alpha = 0.64f)
 private val HeroPillContent = Color(0xFF2F2F2F)
 private val HeroLabelColor = Color.White.copy(alpha = 0.69f)
@@ -81,9 +93,10 @@ private val HeroPlaceholderIconSize = 72.dp
  * turns, the artwork and the text drift by different amounts inside the pinned page and the wipe
  * takes care of the seam between two cards.
  *
- * The artwork is decoded at the hero's own pixel size, never at the file's full resolution. When
- * there is no cover the project's neutral placeholder shows through the scrims, so the page keeps
- * its composition and its text stays readable.
+ * The artwork is decoded at the hero's own pixel size, never at the file's full resolution, and on
+ * Android 12 and up it is recorded once so the soft bands above and below can replay it without
+ * loading or decoding it again. When there is no cover the project's neutral placeholder shows
+ * through the scrims, so the page keeps its composition and its text stays readable.
  *
  * Text is white in both themes because it is always laid over black scrims, not over the theme
  * surface. Horizontal placement uses start/end so the block mirrors correctly in Arabic.
@@ -107,6 +120,8 @@ fun HomeHeroPage(
     val context = LocalContext.current
     val artworkSize = homeHeroArtworkSize()
     val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val bandsEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val mediaLayer = rememberGraphicsLayer()
 
     val imageRequest = remember(context, coverFile, artworkSize) {
         coverFile?.let { file -> heroArtworkRequest(context, file, artworkSize) }
@@ -121,23 +136,43 @@ fun HomeHeroPage(
             modifier = Modifier
                 .matchParentSize()
                 .heroMediaDrift(pageOffset, sign)
-                .background(MosichTheme.colors.e1),
-            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_music_note_filled),
-                contentDescription = null,
-                tint = MosichTheme.colors.icon.deco.e1,
-                modifier = Modifier.size(HeroPlaceholderIconSize)
-            )
-            if (imageRequest != null) {
-                AsyncImage(
-                    model = imageRequest,
-                    // The title is already on screen, so the artwork is decorative here.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MosichTheme.colors.e1)
+                    .then(
+                        if (bandsEnabled) {
+                            Modifier.drawWithContent {
+                                mediaLayer.record { this@drawWithContent.drawContent() }
+                                drawLayer(mediaLayer)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_music_note_filled),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    tint = MosichTheme.colors.icon.deco.e1,
+                    modifier = Modifier.size(HeroPlaceholderIconSize)
                 )
+                if (imageRequest != null) {
+                    AsyncImage(
+                        model = imageRequest,
+                        // The title is already on screen, so the artwork is decorative here.
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            // Siblings of the recording, never inside it, so a band cannot draw itself.
+            if (bandsEnabled) {
+                HeroBlurBands(mediaLayer)
             }
         }
 
@@ -255,8 +290,8 @@ private fun HeroTextBlock(
 /**
  * Light pill with a dark glyph and label.
  *
- * The visible pill is 33dp tall; the press target around it is 48dp so it stays comfortable to hit
- * without changing where the pill sits.
+ * The visible pill is 33dp tall and gives a little under the finger; the press target around it is
+ * 48dp and does not move, so the pill stays comfortable to hit without changing where it sits.
  */
 @Composable
 private fun HeroPill(
@@ -265,6 +300,13 @@ private fun HeroPill(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    val pressScale = animateFloatAsState(
+        targetValue = if (isPressed) HeroPillPressScale else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        label = "heroPillPress"
+    )
+
     Box(
         modifier = Modifier
             .height(HeroPillTouchHeight)
@@ -278,6 +320,11 @@ private fun HeroPill(
         Row(
             modifier = Modifier
                 .height(HeroPillHeight)
+                .graphicsLayer {
+                    val scale = pressScale.value
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .clip(RoundedCornerShape(percent = 50))
                 .background(HeroPillFill)
                 .padding(start = 21.dp, end = 17.dp),
