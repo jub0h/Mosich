@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -130,9 +130,9 @@ fun TracksScreen(
         sortedSongs.indexOfFirst { it.id.toString() == currentPlayingMediaId }
     }
 
-    // Fractional row index of the bar, and progress of the scroll that accompanies it.
+    // Fractional row index of the bar. Animating in row space keeps it attached to its rows and
+    // makes the bounce a fixed number of dp on any jump.
     val indicatorPosition = remember { Animatable(0f) }
-    val scrollFraction = remember { Animatable(0f) }
     var indicatorVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentTrackIndex) {
@@ -167,7 +167,7 @@ fun TracksScreen(
         val direction = if (target > start) 1f else -1f
 
         // Bring an off screen destination into the clear band below the header. Measured once and
-        // applied progressively, so the list travels with the bar instead of jumping ahead of it.
+        // travelled over the same second, so the list moves with the bar instead of jumping ahead.
         val targetTop = firstItem.offset + (currentTrackIndex - firstItem.index) * rowHeightPx
         val bandTop = layoutInfo.beforeContentPadding
         val bandBottom = layoutInfo.viewportSize.height - layoutInfo.afterContentPadding
@@ -194,23 +194,19 @@ fun TracksScreen(
 
         if (scrollDelta != 0f) {
             launch {
-                var applied = 0f
-                scrollFraction.snapTo(0f)
-                scrollFraction.animateTo(
-                    targetValue = 1f,
+                // Same timing as the bar: still during the departure bounce, travelling on the
+                // middle stretch, still again while the arrival bounce settles. animateScrollBy
+                // applies the per frame deltas itself and honours an interrupting user drag.
+                listState.animateScrollBy(
+                    value = scrollDelta,
                     animationSpec = keyframes {
                         durationMillis = IndicatorTravelMillis
                         0f at 0 using FastOutSlowInEasing
                         0f at IndicatorLaunchMillis using FastOutSlowInEasing
-                        1f at IndicatorSettleMillis using FastOutSlowInEasing
-                        1f at IndicatorTravelMillis
+                        scrollDelta at IndicatorSettleMillis using FastOutSlowInEasing
+                        scrollDelta at IndicatorTravelMillis
                     }
-                ) {
-                    val next = value * scrollDelta
-                    val step = next - applied
-                    applied = next
-                    if (step != 0f) listState.scrollBy(step)
-                }
+                )
             }
         }
     }
