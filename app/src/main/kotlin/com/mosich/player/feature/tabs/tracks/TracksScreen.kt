@@ -62,11 +62,15 @@ private val IndicatorBounce = 6.dp
  * overlay drawn on top, and [TracksHeader] paints the fading scrim that keeps its title and count
  * readable over whatever is passing underneath.
  *
- * **Static header**: the header does not react to scroll. Its title keeps the same size and
- * position at all times and matches the Home brand header title, with the track count right below
- * it. Its measured height becomes the top content padding of the list, so the first row still
- * starts below the header at rest and the arrangement follows the status bar inset and the system
- * font scale without hardcoded offsets.
+ * **Static header**: the title and the sort button never react to scroll. They keep the same size
+ * and position at all times and the title matches the Home brand header title. The measured height
+ * of the header becomes the top content padding of the list, so the first row still starts below it
+ * at rest and the arrangement follows the status bar inset and the system font scale without
+ * hardcoded offsets.
+ *
+ * The count is the one piece of the header that reacts: this screen hands the header the travel of
+ * the first row, read at call time, and the header fades the count out once a row reaches it. The
+ * count keeps its slot while hidden, so the header height and the content padding never change.
  *
  * **Insets**: this tab draws edge to edge. The shell does not inset it, so both the background and
  * the rows reach the top of the window, and the header takes the status bar inset itself. The
@@ -131,6 +135,16 @@ fun TracksScreen(
 
     val indicatorColor = MosichTheme.colors.border.active.surface
     val indicatorWidthPx = with(density) { IndicatorWidth.toPx() }
+
+    // How far the first row has risen from its rest position. Every row shares one height, so the
+    // index times that height plus the partial offset gives the travel. Read at call time by the
+    // header, so scrolling never recomposes this screen.
+    val listScrollOffsetPx: () -> Int = remember(listState) {
+        {
+            val rowHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+            listState.firstVisibleItemScrollOffset + listState.firstVisibleItemIndex * rowHeight
+        }
+    }
 
     // -1 when nothing from this list is playing: the bar is simply not drawn.
     val currentTrackIndex = remember(sortedSongs, currentPlayingMediaId) {
@@ -284,10 +298,12 @@ fun TracksScreen(
                 }
         )
 
-        // Header overlay: pinned title and count, with its own fading scrim.
-        // It has no pointer input, so drags and taps go through to the list underneath.
+        // Header overlay: pinned title and sort button, count that fades once rows reach it, and
+        // its own fading scrim. Apart from the button and the popover, it has no pointer input, so
+        // drags and taps go through to the list underneath.
         TracksHeader(
             trackCount = sortedSongs.size,
+            listScrollOffsetPx = listScrollOffsetPx,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { headerHeightPx = it.height }

@@ -1,6 +1,8 @@
 package com.mosich.player.feature.tabs.tracks.components
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,21 +17,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.LocalAppFontFamily
 import com.mosich.player.core.designsystem.theme.MosichTheme
+import com.mosich.player.feature.tabs.home.components.heroBlurEffect
 
 /**
  * Title slot metrics mirrored from HomeBrandHeader so the Tracks title lands in exactly the same
@@ -47,6 +57,9 @@ private val CountTopPadding = 3.dp
  * Space kept between the count and the first track row. It is also the tail of the scrim: the
  * fade runs from the bottom of the count to the bottom of the header, so rows dissolve into the
  * background instead of ending on a visible line.
+ *
+ * It doubles as the travel the list needs before the first row touches the count, because the count
+ * sits exactly this far above the bottom edge of the header.
  */
 private val HeaderBottomPadding = 24.dp
 
@@ -62,21 +75,53 @@ private const val ScrimContentAlpha = 0.42f
 /** Horizontal breathing room between the title and the sort button on its right. */
 private val TitleToSortButtonGap = 12.dp
 
+/** Duration of the count handover, same as the Home brand header swap. */
+private const val CountFadeMillis = 600
+
+/** Softening of the count on its way out, same radius the Home header uses. */
+private val CountBlur = 5.dp
+
+/**
+ * How much the count shrinks on its way out. Home shrinks the isotype by 0.25; a line of text reads
+ * better with a lighter touch, so this is the one value that deliberately differs. Raise it to
+ * 0.25f to match Home exactly.
+ */
+private const val CountShrink = 0.12f
+
 /**
  * Static header of the Tracks tab: screen title, sort button and track count, drawn over the track
  * list.
  *
- * It does not react to scroll. The title keeps its size, weight and position whether the list is at
- * the top or at the end, and the count stays right below it. The list scrolls underneath, so this
- * header paints its own scrim: a vertical gradient of the theme background that is nearly solid
- * under the status bar, loosens across the title and the count, and disappears at the end of the
- * bottom padding. Rows stay visible while they pass behind the letters and dissolve before they
- * reach the status bar icons.
+ * The title and the sort button never react to scroll: they keep their size and position whether
+ * the list is at the top or at the end. The list scrolls underneath, so this header paints its own
+ * scrim: a vertical gradient of the theme background that is nearly solid under the status bar,
+ * loosens across the title and the count, and disappears at the end of the bottom padding. Rows
+ * stay visible while they pass behind the letters and dissolve before they reach the status bar
+ * icons.
  *
  * The gradient is anchored to the real status bar inset rather than to a fixed fraction of the
  * header, so it reads the same on tall notches, short bars and any font scale. It is a plain
  * gradient over an opaque background, not an alpha mask on the list: no offscreen buffer, no
  * RenderEffect, and the same result from API 27 up.
+ *
+ * **Count handover**: the count is the one piece that reacts. Once the list has travelled far enough
+ * for the first row to reach it, it fades, softens and shrinks away in place, using the same
+ * language as the Home brand header when the isotype hands over to the screen title: a threshold
+ * plus a [CountFadeMillis] tween, not a value that follows the finger. Scrolling back above that
+ * point brings it back with the reverse of the same animation.
+ *
+ * The trigger needs no threshold of its own: the count sits one [HeaderBottomPadding] above the
+ * bottom edge of this header, and the list reserves this header's height as its top content padding,
+ * so the first row touches the count after exactly that much travel.
+ *
+ * The count keeps its slot in the layout while it is invisible. Only its layer changes, so the
+ * measured height of the header, and with it the content padding of the list, never moves and the
+ * list never jumps. The blank band it leaves behind becomes a window where the rows show through.
+ * It also stays in the accessibility tree: the number is still true information even when the eye
+ * cannot see it.
+ *
+ * The softening reuses [heroBlurEffect], which returns null below Android 12, so on API 27 to 30 the
+ * count fades and shrinks without blur, exactly like the Home header does on those versions.
  *
  * **Sort button**: [TracksSortMenu] sits at the end of the title row. The button is part of the
  * header (not of the list) so it stays pinned where it is and the popover always opens from that
@@ -93,11 +138,14 @@ private val TitleToSortButtonGap = 12.dp
  * @param trackCount Number of tracks in the library.
  * @param modifier Optional Compose modifier. The caller measures this header to reserve its height
  *   as the top content padding of the list.
+ * @param listScrollOffsetPx How far the first row has risen from its rest position, in pixels, read
+ *   at call time. Defaults to a list that never scrolls, which keeps the count permanently visible.
  */
 @Composable
 fun TracksHeader(
     trackCount: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listScrollOffsetPx: () -> Int = { 0 }
 ) {
     val titleColor = MosichTheme.colors.text.primary
     val countColor = MosichTheme.colors.text.secondary
@@ -109,6 +157,24 @@ fun TracksHeader(
     val density = LocalDensity.current
     val statusBars = WindowInsets.statusBars
     val fadeTailPx = with(density) { HeaderBottomPadding.toPx() }
+
+    // The shrink is anchored at the edge the text starts from, so it stays put in both directions.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // heroBlurEffect returns null below Android 12, so no version check is needed here.
+    val countBlurPx = with(density) { CountBlur.toPx() }
+
+    // Only the crossing recomposes the header; the fade itself is read inside the layer block.
+    val countHidden by remember(listScrollOffsetPx, fadeTailPx) {
+        derivedStateOf { listScrollOffsetPx() > fadeTailPx }
+    }
+    val countFade = animateFloatAsState(
+        targetValue = if (countHidden) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = CountFadeMillis,
+            easing = FastOutSlowInEasing
+        ),
+        label = "tracksCountFade"
+    )
 
     // Same style the Home brand header gives to its screen title.
     val titleStyle = TextStyle(
@@ -193,6 +259,17 @@ fun TracksHeader(
                     end = HeaderHorizontalPadding,
                     top = CountTopPadding
                 )
+                // After the padding, so the layer covers the text only: the slot keeps its size
+                // and the text fades in place instead of dragging its margins along.
+                .graphicsLayer {
+                    val t = countFade.value
+                    alpha = 1f - t
+                    val scale = 1f - CountShrink * t
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+                    renderEffect = heroBlurEffect(countBlurPx * t)
+                }
         )
 
         Spacer(modifier = Modifier.height(HeaderBottomPadding))
