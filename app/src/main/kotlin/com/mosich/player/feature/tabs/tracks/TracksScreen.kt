@@ -81,9 +81,16 @@ private val IndicatorBounce = 6.dp
  *
  * The bar animates in fractional row index rather than in pixels and resolves its position from
  * the lazy list layout info at draw time. That keeps it glued to its rows when the list moves, and
- * makes the bounce amplitude independent of the jump length. When the destination is not fully
- * visible below the header, the list scrolls it into view over that same second and with the same
- * timing, so the bar and the list arrive together.
+ * makes the bounce amplitude independent of the jump length.
+ *
+ * **Offset space**: item offsets from the layout info are measured from the start of the content,
+ * not from the top edge of the layout, so an item at offset zero sits one top content padding below
+ * that edge. Every calculation here stays in that offset space and only the drawing converts it,
+ * by adding the top content padding. Mixing the two spaces is what used to leave the bar one
+ * header height above the track that was actually playing.
+ *
+ * When the destination is not fully visible below the header, the list scrolls it into view over
+ * that same second and with the same timing, so the bar and the list arrive together.
  *
  * **Row appearance animation**: each row fades in with a subtle vertical offset and scale
  * when it first enters composition during a session. The animation runs only once per row
@@ -168,11 +175,13 @@ fun TracksScreen(
 
         // Bring an off screen destination into the clear band below the header. Measured once and
         // travelled over the same second, so the list moves with the bar instead of jumping ahead.
+        // Both the target and the band live in offset space: the band starts at 0, which is already
+        // below the header, and ends at the viewport height minus both content paddings.
         val targetTop = firstItem.offset + (currentTrackIndex - firstItem.index) * rowHeightPx
-        val bandTop = layoutInfo.beforeContentPadding
-        val bandBottom = layoutInfo.viewportSize.height - layoutInfo.afterContentPadding
+        val bandBottom = layoutInfo.viewportSize.height -
+            layoutInfo.beforeContentPadding - layoutInfo.afterContentPadding
         val scrollDelta = when {
-            targetTop < bandTop -> (targetTop - bandTop).toFloat()
+            targetTop < 0 -> targetTop.toFloat()
             targetTop + rowHeightPx > bandBottom -> (targetTop + rowHeightPx - bandBottom).toFloat()
             else -> 0f
         }
@@ -256,12 +265,15 @@ fun TracksScreen(
                 .fillMaxSize()
                 .drawBehind {
                     if (!indicatorVisible) return@drawBehind
-                    val firstItem = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                    val layoutInfo = listState.layoutInfo
+                    val firstItem = layoutInfo.visibleItemsInfo.firstOrNull()
                         ?: return@drawBehind
                     val rowHeight = firstItem.size.toFloat()
                     if (rowHeight <= 0f) return@drawBehind
 
-                    val top = firstItem.offset +
+                    // Item offsets start at the content, not at the top edge of the layout, so the
+                    // top content padding is added here to land on the row that is really there.
+                    val top = layoutInfo.beforeContentPadding + firstItem.offset +
                         (indicatorPosition.value - firstItem.index) * rowHeight
 
                     drawRect(
