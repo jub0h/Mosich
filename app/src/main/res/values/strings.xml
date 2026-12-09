@@ -141,5 +141,13 @@
     <string name="home_hero_label_from_your_library">De tu biblioteca</string>
     <string name="home_hero_label_break_routine">Para salir de la rutina</string>
     <string name="home_hero_action_listen">Escuchar</string>
-    <string name="home_hero_title_format">%1$s - %2$s</string>  
+    <string name="home_hero_title_format">%1$s - %2$s</string>
+    <string name="tracks_sort">Ordenar</string>
+    <string name="tracks_sort_criterion_year">Año</string>
+    <string name="tracks_sort_criterion_name">Nombre</string>
+    <string name="tracks_sort_criterion_duration">Duración</string>
+    <string name="tracks_sort_criterion_modified">Fecha de modificación</string>
+    <string name="tracks_sort_criterion_added">Fecha de agregado</string>
+    <string name="tracks_sort_direction_ascending">Ascendente</string>
+    <string name="tracks_sort_direction_descending">Descendente</string>  
 </resources>

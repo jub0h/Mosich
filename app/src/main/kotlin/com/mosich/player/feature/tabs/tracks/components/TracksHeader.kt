@@ -2,6 +2,7 @@ package com.mosich.player.feature.tabs.tracks.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,8 +59,12 @@ private const val ScrimStatusBarAlpha = 0.78f
 /** Scrim opacity at the bottom of the count, where the fade tail starts. */
 private const val ScrimContentAlpha = 0.42f
 
+/** Horizontal breathing room between the title and the sort button on its right. */
+private val TitleToSortButtonGap = 12.dp
+
 /**
- * Static header of the Tracks tab: screen title plus track count, drawn over the track list.
+ * Static header of the Tracks tab: screen title, sort button and track count, drawn over the track
+ * list.
  *
  * It does not react to scroll. The title keeps its size, weight and position whether the list is at
  * the top or at the end, and the count stays right below it. The list scrolls underneath, so this
@@ -71,6 +77,10 @@ private const val ScrimContentAlpha = 0.42f
  * header, so it reads the same on tall notches, short bars and any font scale. It is a plain
  * gradient over an opaque background, not an alpha mask on the list: no offscreen buffer, no
  * RenderEffect, and the same result from API 27 up.
+ *
+ * **Sort button**: [TracksSortMenu] sits at the end of the title row. The button is part of the
+ * header (not of the list) so it stays pinned where it is and the popover always opens from that
+ * anchor. Its semi transparent surface lets the row underneath show through.
  *
  * **Insets**: the tab draws edge to edge, so this header takes the status bar inset itself. Its
  * title slot reproduces the Home brand header (24dp side padding, 14dp below the status bar, 40dp
@@ -141,7 +151,10 @@ fun TracksHeader(
             }
             .statusBarsPadding()
     ) {
-        Box(
+        // Title slot: a row so the sort button stays horizontally aligned with the title and
+        // shares the same vertical band. The title takes the spare space and the button keeps
+        // its size at the end.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
@@ -150,15 +163,22 @@ fun TracksHeader(
                     top = HeaderTopPadding
                 )
                 .heightIn(min = HeaderContentHeight),
-            contentAlignment = Alignment.CenterStart
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.tracks_screen_placeholder),
                 style = titleStyle,
                 color = titleColor,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+
+            Spacer(modifier = Modifier.width(TitleToSortButtonGap))
+
+            // The button is part of the header, not of the list, so it stays pinned here and the
+            // popover always opens from this anchor.
+            TracksSortMenu()
         }
 
         Text(

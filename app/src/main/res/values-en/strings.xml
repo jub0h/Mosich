@@ -142,4 +142,12 @@
     <string name="home_hero_label_break_routine">To break the routine</string>
     <string name="home_hero_action_listen">Listen</string>
     <string name="home_hero_title_format">%1$s - %2$s</string>
+    <string name="tracks_sort">Sort</string>
+    <string name="tracks_sort_criterion_year">Year</string>
+    <string name="tracks_sort_criterion_name">Name</string>
+    <string name="tracks_sort_criterion_duration">Duration</string>
+    <string name="tracks_sort_criterion_modified">Modified date</string>
+    <string name="tracks_sort_criterion_added">Date added</string>
+    <string name="tracks_sort_direction_ascending">Ascending</string>
+    <string name="tracks_sort_direction_descending">Descending</string>
 </resources>

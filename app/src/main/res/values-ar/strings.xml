@@ -142,4 +142,12 @@
     <string name="home_hero_label_break_routine">لكسر الروتين</string>
     <string name="home_hero_action_listen">استماع</string>
     <string name="home_hero_title_format">%1$s - %2$s</string>
+    <string name="tracks_sort">ترتيب</string>
+    <string name="tracks_sort_criterion_year">السنة</string>
+    <string name="tracks_sort_criterion_name">الاسم</string>
+    <string name="tracks_sort_criterion_duration">المدة</string>
+    <string name="tracks_sort_criterion_modified">تاريخ التعديل</string>
+    <string name="tracks_sort_criterion_added">تاريخ الإضافة</string>
+    <string name="tracks_sort_direction_ascending">تصاعدي</string>
+    <string name="tracks_sort_direction_descending">تنازلي</string>
 </resources>
