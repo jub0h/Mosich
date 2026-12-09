@@ -1,26 +1,53 @@
 package com.mosich.player.feature.tabs.tracks
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.mosich.player.core.designsystem.components.TrackRow
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.tracks.components.TracksHeader
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+
+/** Width of the current track bar, mirroring the one TrackRow draws for the other lists. */
+private val IndicatorWidth = 3.dp
+
+/** Total travel time of the bar, no matter how many rows it crosses. */
+private const val IndicatorTravelMillis = 1000
+
+/** Moment the departure bounce ends and the travel begins. */
+private const val IndicatorLaunchMillis = 110
+
+/** Moment the travel ends and the arrival bounce begins. */
+private const val IndicatorSettleMillis = 830
+
+/** Amplitude of both bounces, in dp, so they read the same on a short and on a long jump. */
+private val IndicatorBounce = 6.dp
 
 /**
  * Tracks screen of Mosich.
@@ -46,10 +73,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * window level setup that keeps OEM scrims, force dark and cutout out of the way is applied once in
  * configureEdgeToEdge().
  *
- * **Current track indicator**: each [TrackRow] receives a boolean [TrackRow.isCurrentTrack]
- * that indicates whether that song is the one currently playing. The indicator updates in
- * real time through the `currentMediaId` Flow of [PlaybackController], responding to track
- * changes from any source (taps on other rows, automatic transitions, external controls).
+ * **Travelling current track indicator**: the rows do not draw their own bar here. A single bar
+ * lives over the list and slides from the track that was playing to the one that starts, with a
+ * small anticipation on departure and a small overshoot on arrival. The whole trip lasts
+ * [IndicatorTravelMillis] regardless of the distance, so a longer jump simply moves faster, while
+ * both bounces keep the same size in dp.
+ *
+ * The bar animates in fractional row index rather than in pixels and resolves its position from
+ * the lazy list layout info at draw time. That keeps it glued to its rows when the list moves, and
+ * makes the bounce amplitude independent of the jump length. When the destination is not fully
+ * visible below the header, the list scrolls it into view over that same second and with the same
+ * timing, so the bar and the list arrive together.
  *
  * **Row appearance animation**: each row fades in with a subtle vertical offset and scale
  * when it first enters composition during a session. The animation runs only once per row
@@ -88,6 +122,99 @@ fun TracksScreen(
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerHeight = with(density) { headerHeightPx.toDp() }
 
+    val indicatorColor = MosichTheme.colors.border.active.surface
+    val indicatorWidthPx = with(density) { IndicatorWidth.toPx() }
+
+    // -1 when nothing from this list is playing: the bar is simply not drawn.
+    val currentTrackIndex = remember(sortedSongs, currentPlayingMediaId) {
+        sortedSongs.indexOfFirst { it.id.toString() == currentPlayingMediaId }
+    }
+
+    // Fractional row index of the bar, and progress of the scroll that accompanies it.
+    val indicatorPosition = remember { Animatable(0f) }
+    val scrollFraction = remember { Animatable(0f) }
+    var indicatorVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentTrackIndex) {
+        if (currentTrackIndex < 0) {
+            indicatorVisible = false
+            return@LaunchedEffect
+        }
+
+        val target = currentTrackIndex.toFloat()
+
+        // First track of the session: place the bar, do not slide it in from nowhere.
+        if (!indicatorVisible) {
+            indicatorPosition.snapTo(target)
+            indicatorVisible = true
+            return@LaunchedEffect
+        }
+
+        // Retargeting mid flight starts from where the bar actually is, not from the last target.
+        val start = indicatorPosition.value
+        if (start == target) return@LaunchedEffect
+
+        val layoutInfo = listState.layoutInfo
+        val firstItem = layoutInfo.visibleItemsInfo.firstOrNull()
+        if (firstItem == null || firstItem.size <= 0) {
+            indicatorPosition.snapTo(target)
+            return@LaunchedEffect
+        }
+
+        // Every row has the same height, so one measured row gives the scale for the whole list.
+        val rowHeightPx = firstItem.size
+        val bounceRows = with(density) { IndicatorBounce.toPx() } / rowHeightPx
+        val direction = if (target > start) 1f else -1f
+
+        // Bring an off screen destination into the clear band below the header. Measured once and
+        // applied progressively, so the list travels with the bar instead of jumping ahead of it.
+        val targetTop = firstItem.offset + (currentTrackIndex - firstItem.index) * rowHeightPx
+        val bandTop = layoutInfo.beforeContentPadding
+        val bandBottom = layoutInfo.viewportSize.height - layoutInfo.afterContentPadding
+        val scrollDelta = when {
+            targetTop < bandTop -> (targetTop - bandTop).toFloat()
+            targetTop + rowHeightPx > bandBottom -> (targetTop + rowHeightPx - bandBottom).toFloat()
+            else -> 0f
+        }
+
+        launch {
+            indicatorPosition.animateTo(
+                targetValue = target,
+                animationSpec = keyframes {
+                    durationMillis = IndicatorTravelMillis
+                    start at 0 using FastOutSlowInEasing
+                    (start - direction * bounceRows) at IndicatorLaunchMillis using
+                        FastOutSlowInEasing
+                    (target + direction * bounceRows) at IndicatorSettleMillis using
+                        FastOutSlowInEasing
+                    target at IndicatorTravelMillis
+                }
+            )
+        }
+
+        if (scrollDelta != 0f) {
+            launch {
+                var applied = 0f
+                scrollFraction.snapTo(0f)
+                scrollFraction.animateTo(
+                    targetValue = 1f,
+                    animationSpec = keyframes {
+                        durationMillis = IndicatorTravelMillis
+                        0f at 0 using FastOutSlowInEasing
+                        0f at IndicatorLaunchMillis using FastOutSlowInEasing
+                        1f at IndicatorSettleMillis using FastOutSlowInEasing
+                        1f at IndicatorTravelMillis
+                    }
+                ) {
+                    val next = value * scrollDelta
+                    val step = next - applied
+                    applied = next
+                    if (step != 0f) listState.scrollBy(step)
+                }
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -117,10 +244,37 @@ fun TracksScreen(
                     coverFile = coverFile,
                     isCurrentTrack = isCurrentTrack,
                     onClick = { viewModel.onSongClick(song) },
-                    onMoreClick = { /* TODO: future track options menu */ }
+                    onMoreClick = { /* TODO: future track options menu */ },
+                    showCurrentTrackIndicator = false
                 )
             }
         }
+
+        // Single current track bar for the whole list, so it can travel between rows.
+        // Position is resolved at draw time from the layout info, which keeps it attached to its
+        // row while the list scrolls without recomposing or relaying out anything.
+        // It sits under the header, so the scrim fades it like any other row content.
+        Spacer(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxSize()
+                .drawBehind {
+                    if (!indicatorVisible) return@drawBehind
+                    val firstItem = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                        ?: return@drawBehind
+                    val rowHeight = firstItem.size.toFloat()
+                    if (rowHeight <= 0f) return@drawBehind
+
+                    val top = firstItem.offset +
+                        (indicatorPosition.value - firstItem.index) * rowHeight
+
+                    drawRect(
+                        color = indicatorColor,
+                        topLeft = Offset(0f, top),
+                        size = Size(indicatorWidthPx, rowHeight)
+                    )
+                }
+        )
 
         // Header overlay: pinned title and count, with its own fading scrim.
         // It has no pointer input, so drags and taps go through to the list underneath.

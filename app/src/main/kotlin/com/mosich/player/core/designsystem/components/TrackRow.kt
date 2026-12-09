@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,19 +119,23 @@ private const val RowAppearScale = 0.98f
  *   `surface` background and the [R.drawable.ic_music_note_filled] icon centered (26dp) is
  *   shown. The cover is vertically centered: (72 - 52) / 2 = 10dp top/bottom.
  * - **Texts** (center): title (16sp) and a second line (13sp) with the duration and the
- *   artist joined by a middle dot (·), e.g. "08:45 · Artist". The block is vertically
- *   centered within the cover's 52dp band. Both lines truncate with ellipsis if they exceed
- *   the available width. Blank tags fall back to the localized "Unknown Track" /
- *   "Unknown Artist" strings.
+ *   artist joined by a middle dot (·), e.g. "08:45 · Artist". Both lines use the Medium
+ *   weight of the app font family, so the whole second line, duration included, carries it.
+ *   The block is vertically centered within the cover's 52dp band. Both lines truncate with
+ *   ellipsis if they exceed the available width. Blank tags fall back to the localized
+ *   "Unknown Track" / "Unknown Artist" strings.
  * - **More icon** (far right): 24dp glyph inside a 44×72dp touch area located 15dp from
  *   the right edge. Vertically centered by construction. Independent [onMoreClick] callback
  *   from the row's playback tap.
  *
  * ## Current track indicator
- * When [isCurrentTrack] is true, a left vertical bar of [CurrentTrackAccentWidth] (3dp) is
- * drawn along the full height of the row, as a purely visual overlay (does not alter the
- * layout or displace cover art or texts). The color comes from
+ * When [isCurrentTrack] is true and [showCurrentTrackIndicator] is enabled, a left vertical bar of
+ * [CurrentTrackAccentWidth] (3dp) is drawn along the full height of the row, as a purely visual
+ * overlay (does not alter the layout or displace cover art or texts). The color comes from
  * [MosichTheme.colors.border.active] (maximum contrast of the active theme).
+ *
+ * Screens that animate a single bar across the whole list turn this per row bar off and draw their
+ * own, so the indicator can travel from one row to the next instead of blinking into place.
  *
  * ## No Material ripple
  * The ripple effect on tap is disabled across the entire row and the more button, using
@@ -145,12 +150,13 @@ private const val RowAppearScale = 0.98f
  *
  * @param song Song to render (domain model).
  * @param coverFile Cover file on disk (null if the song has no extracted cover).
- * @param isCurrentTrack true if this song is currently playing in the player. Draws the
- *   left vertical accent bar.
+ * @param isCurrentTrack true if this song is currently playing in the player.
  * @param onClick Callback invoked when tapping any part of the row. The playback logic
  *   lives in the parent screen.
  * @param onMoreClick Callback invoked when tapping the more icon. No associated
  *   functionality yet (future track options menu).
+ * @param showCurrentTrackIndicator Whether this row draws its own current track bar. Defaults to
+ *   true; list screens that draw a single travelling bar for the whole list pass false.
  */
 @Composable
 fun TrackRow(
@@ -158,7 +164,8 @@ fun TrackRow(
     coverFile: File?,
     isCurrentTrack: Boolean,
     onClick: () -> Unit,
-    onMoreClick: () -> Unit
+    onMoreClick: () -> Unit,
+    showCurrentTrackIndicator: Boolean = true
 ) {
     val titleColor = MosichTheme.colors.text.primary
     val subtitleColor = MosichTheme.colors.text.secondary
@@ -210,7 +217,7 @@ fun TrackRow(
             // Drawn AFTER the content; does not displace layout.
             .drawWithContent {
                 drawContent()
-                if (isCurrentTrack) {
+                if (isCurrentTrack && showCurrentTrackIndicator) {
                     val barWidthPx = CurrentTrackAccentWidth.toPx()
                     drawRect(
                         color = currentTrackAccentColor,
@@ -271,7 +278,9 @@ fun TrackRow(
         ) {
             Text(
                 text = titleText,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = FontWeight.Medium
+                ),
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -288,7 +297,8 @@ fun TrackRow(
                 ),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.sp,
-                    lineHeight = 16.sp
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium
                 ),
                 color = subtitleColor,
                 maxLines = 1,
