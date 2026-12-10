@@ -7,7 +7,7 @@ import com.mosich.player.core.data.repository.ArtistImageRepository
 import com.mosich.player.core.data.repository.AudioRepository
 import com.mosich.player.core.data.repository.CoverRepository
 import com.mosich.player.core.data.repository.PlaybackHistoryRepository
-import com.mosich.player.core.database.TotalStats
+import com.mosich.player.core.database.dao.TotalStats
 import com.mosich.player.core.model.Album
 import com.mosich.player.core.model.Song
 import com.mosich.player.feature.tabs.home.model.HomeHeroItem

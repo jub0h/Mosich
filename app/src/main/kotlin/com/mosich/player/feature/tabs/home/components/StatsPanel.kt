@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosich.player.R
-import com.mosich.player.core.database.TotalStats
+import com.mosich.player.core.database.dao.TotalStats
 import com.mosich.player.core.designsystem.theme.MosichTheme
 
 private val PanelCorner = 16.dp

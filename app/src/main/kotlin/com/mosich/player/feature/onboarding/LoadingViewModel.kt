@@ -3,7 +3,7 @@ package com.mosich.player.feature.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mosich.player.core.data.repository.AudioRepository
-import com.mosich.player.core.database.SongEntity
+import com.mosich.player.core.database.entity.SongEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow

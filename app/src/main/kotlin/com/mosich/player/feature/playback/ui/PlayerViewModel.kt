@@ -36,9 +36,8 @@ data class PlayerUiState(
 )
 
 /**
- * Título, artista y portada de la pista actual. Se resuelve una sola
- * vez por cambio de canción (ver [currentSongInfo]), nunca en cada
- * tick de posición.
+ * Title, artist and cover of the current track. Resolved once per song
+ * change (see [currentSongInfo]), never on every position tick.
  */
 private data class SongInfo(
     val title: String,
@@ -56,14 +55,13 @@ class PlayerViewModel @Inject constructor(
     private val songDao = database.songDao()
 
     /**
-     * Título, artista y portada de la pista actual.
+     * Title, artist and cover of the current track.
      *
-     * Depende únicamente de [PlaybackController.currentMediaId], por lo
-     * que solo se recalcula cuando cambia la canción (no en cada tick
-     * de posición, que ocurre varias veces por segundo mientras suena
-     * música). La consulta a Room y la resolución de la portada
-     * ([CoverRepository.coverFile], que hace I/O de disco) se ejecutan
-     * en `Dispatchers.IO`.
+     * Depends only on [PlaybackController.currentMediaId], so it is
+     * recomputed only when the song changes (not on every position tick,
+     * which happens several times per second while music plays). The Room
+     * query and the cover resolution ([CoverRepository.coverFile], which
+     * does disk I/O) run on `Dispatchers.IO`.
      */
     private val currentSongInfo = playbackController.currentMediaId
         .mapLatest { mediaId ->
@@ -105,7 +103,7 @@ class PlayerViewModel @Inject constructor(
         } else {
             0f
         }
-        // songInfo ya trae el coverFile resuelto: nada de I/O aquí.
+        // songInfo already carries the resolved coverFile: no I/O here.
         PlayerUiState(
             isVisible = mediaId != null,
             title = songInfo?.title.orEmpty(),

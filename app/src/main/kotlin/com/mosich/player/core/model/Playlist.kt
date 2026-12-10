@@ -1,21 +1,22 @@
 package com.mosich.player.core.model
 
-import com.mosich.player.core.database.PlaylistEntity
+import com.mosich.player.core.database.entity.PlaylistEntity
+
 /**
- * Modelo de dominio de una playlist.
+ * Domain model of a playlist.
  *
- * Une los datos persistidos en [PlaylistEntity] con la lista de
- * [Song] resuelta desde [com.mosich.player.core.database.SongDao]
- * (mediante las relaciones de "playlist_songs").
+ * Joins the data persisted in [PlaylistEntity] with the list of [Song]
+ * resolved from [com.mosich.player.core.database.dao.SongDao] (through
+ * the "playlist_songs" relations).
  *
- * El mapeo de [PlaylistEntity] a este modelo lo realiza
- * [com.mosich.player.core.data.repository.PlaylistRepository], manteniendo
- * el DAO libre de lógica de dominio.
+ * Mapping from [PlaylistEntity] to this model is done by
+ * [com.mosich.player.core.data.repository.PlaylistRepository], keeping
+ * the DAO free of domain logic.
  *
- * @param songCount Contador de canciones en la playlist. No depende
- *                  de que la lista [songs] esté cargada (útil para la
- *                  UI cuando se muestran contadores sin cargar todas
- *                  las canciones de cada playlist).
+ * @param songCount Number of songs in the playlist. Does not depend on
+ *                  the [songs] list being loaded (useful for the UI when
+ *                  counters are shown without loading every song of each
+ *                  playlist).
  */
 data class Playlist(
     val id: Long,
@@ -25,7 +26,7 @@ data class Playlist(
     val songCount: Int,
     val songs: List<Song> = emptyList()
 ) {
-    /** Mapea una entidad de base de datos al modelo de dominio. */
+    /** Maps a database entity to the domain model. */
     companion object {
         fun fromEntity(entity: PlaylistEntity, songCount: Int): Playlist = Playlist(
             id = entity.id,

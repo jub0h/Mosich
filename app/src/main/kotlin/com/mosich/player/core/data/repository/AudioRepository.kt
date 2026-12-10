@@ -10,7 +10,7 @@ import android.os.Process
 import android.provider.MediaStore
 import com.mosich.player.core.datastore.AppPreferences
 import com.mosich.player.core.database.AppDatabase
-import com.mosich.player.core.database.SongEntity
+import com.mosich.player.core.database.entity.SongEntity
 import com.simplecityapps.ktaglib.KTagLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

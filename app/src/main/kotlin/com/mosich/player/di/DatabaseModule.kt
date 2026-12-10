@@ -10,11 +10,11 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Módulo de Hilt para lo que no se puede anotar con `@Inject`:
- * la base de datos Room (se construye con un builder).
+ * Hilt module for what cannot be annotated with `@Inject`: the Room
+ * database (built with a builder).
  *
- * El resto de clases (repositorios, preferencias, PlaybackController)
- * son `@Singleton` con `@Inject constructor` y no necesitan módulo.
+ * The remaining classes (repositories, preferences, PlaybackController)
+ * are `@Singleton` with `@Inject constructor` and need no module.
  */
 @Module
 @InstallIn(SingletonComponent::class)
