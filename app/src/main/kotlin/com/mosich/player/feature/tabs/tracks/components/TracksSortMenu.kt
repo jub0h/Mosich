@@ -45,9 +45,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.home.components.heroBlurEffect
@@ -72,17 +72,20 @@ private val SortButtonSize = 36.dp
 /** Size of the icon inside the button, in dp. */
 private val SortIconSize = 20.dp
 
-/** Alpha of the sort button surface: lets the rows and the scrim show through. */
-private const val SortButtonSurfaceAlpha = 0.95f
+/** Horizontal nudge of the button from its slot in the header, in dp. */
+private val SortButtonOffsetX = 3.dp
+
+/** Vertical nudge of the button from its slot in the header, in dp. */
+private val SortButtonOffsetY = 7.dp
 
 /** Corner radius of the popover surface, in dp. */
-private val PopoverCorner = 12.dp
-
-/** Alpha of the popover surface: more opaque than the button so the items read clearly. */
-private const val PopoverSurfaceAlpha = 0.85f
+private val PopoverCorner = 16.dp
 
 /** Width of the popover: fits the longest label plus its radio without wrapping at normal scale. */
-private val PopoverWidth = 260.dp
+private val PopoverWidth = 220.dp
+
+/** Extra drop of the popover below its default placement, so it clears the button. */
+private val PopoverGap = 2.dp
 
 /** Side of each square icon slot inside the direction pill, in dp. */
 private val DirectionSlotSize = 32.dp
@@ -118,8 +121,9 @@ private const val RadioDotRatio = 10f / 24f
 /**
  * Sort button with popover for the Tracks tab.
  *
- * The button is a 36dp circle with the sort icon on a semi transparent surface. Tapping it opens a
- * Material 3 [DropdownMenu] anchored to it, laid out in three parts:
+ * The button is a 36dp circle with the sort icon on the solid surface token. Tapping it opens a
+ * Material 3 [DropdownMenu] anchored to it, dropped [PopoverGap] below its default placement so the
+ * two shapes never touch, laid out in three parts:
  *
  * - A header row with the section title and, on the same line, a pill holding the two direction
  *   arrows. A circular marker travels between the arrows in a fixed [PillTravelMillis] with a small
@@ -128,6 +132,9 @@ private const val RadioDotRatio = 10f / 24f
  * - One row per criterion, ordered from the shortest label to the longest, each with a radio on the
  *   trailing edge. The ring is always drawn; selecting a row grows the inner dot inside it with a
  *   small bounce, so the change reads as the dot being added rather than the whole glyph swapping.
+ *
+ * Both the button and the popover paint the surface token at full opacity, so nothing behind them
+ * shows through and the decorative border of that layer reads at its intended contrast.
  *
  * **Phase status**: this is a visual shell. The criterion, direction and popover state live inside
  * the component itself and no callback leaves it, so the list does not reorder yet. A later phase
@@ -160,9 +167,9 @@ fun TracksSortMenu(
 
     Box(
         modifier = modifier
-            .offset(x = 3.dp, y = 3.dp)
+            .offset(x = SortButtonOffsetX, y = SortButtonOffsetY)
     ) {
-        // Circular button: semi transparent surface, no border, no Material ripple.
+        // Circular button: solid surface, no border, no Material ripple.
         Box(
             modifier = Modifier
                 .size(SortButtonSize)
@@ -176,7 +183,7 @@ fun TracksSortMenu(
                     renderEffect = heroBlurEffect(blurPx * t)
                 }
                 .clip(CircleShape)
-                .background(surfaceColor.copy(alpha = SortButtonSurfaceAlpha))
+                .background(surfaceColor)
                 .clickable(
                     enabled = !isHidden,
                     interactionSource = remember { MutableInteractionSource() },
@@ -194,12 +201,14 @@ fun TracksSortMenu(
             )
         }
 
-        // Popover: DropdownMenu anchored to the button. containerColor paints the surface behind
-        // the items; the alpha keeps the row behind the button visible at its edges.
+        // Popover: DropdownMenu anchored to the button, on the same solid surface. The vertical
+        // offset is added on top of wherever the menu would place itself, so it always clears the
+        // button by that much instead of sitting against it.
         DropdownMenu(
             expanded = isExpanded,
             onDismissRequest = { isExpanded = false },
-            containerColor = surfaceColor.copy(alpha = PopoverSurfaceAlpha),
+            offset = DpOffset(x = 0.dp, y = PopoverGap),
+            containerColor = surfaceColor,
             shape = RoundedCornerShape(PopoverCorner),
             modifier = Modifier.width(PopoverWidth)
         ) {
@@ -300,8 +309,8 @@ private fun SortPopoverHeader(
     ) {
         Text(
             text = stringResource(R.string.tracks_sort_title),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
+            // titleLarge is 22sp in the app scale, a clear step above the 16sp of the options.
+            style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.SemiBold
             ),
             color = titleColor,
