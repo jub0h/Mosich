@@ -76,7 +76,7 @@ private val SortIconSize = 20.dp
 private val SortButtonOffsetX = 3.dp
 
 /** Vertical nudge of the button from its slot in the header, in dp. */
-private val SortButtonOffsetY = 7.dp
+private val SortButtonOffsetY = 13.dp
 
 /** Corner radius of the popover surface, in dp. */
 private val PopoverCorner = 16.dp
@@ -135,6 +135,9 @@ private const val RadioDotRatio = 10f / 24f
  *
  * Both the button and the popover paint the surface token at full opacity, so nothing behind them
  * shows through and the decorative border of that layer reads at its intended contrast.
+ *
+ * The nudge that places the button lives on the same box the menu anchors to, so moving the button
+ * carries the popover with it and the gap between them holds without a second adjustment.
  *
  * **Phase status**: this is a visual shell. The criterion, direction and popover state live inside
  * the component itself and no callback leaves it, so the list does not reorder yet. A later phase
@@ -203,7 +206,8 @@ fun TracksSortMenu(
 
         // Popover: DropdownMenu anchored to the button, on the same solid surface. The vertical
         // offset is added on top of wherever the menu would place itself, so it always clears the
-        // button by that much instead of sitting against it.
+        // button by that much instead of sitting against it. The anchor is the box that carries the
+        // button nudge, so nudging the button further moves this menu by the same amount.
         DropdownMenu(
             expanded = isExpanded,
             onDismissRequest = { isExpanded = false },

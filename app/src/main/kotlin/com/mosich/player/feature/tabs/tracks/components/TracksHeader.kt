@@ -125,7 +125,7 @@ private const val CountShrink = 0.12f
  *
  * **Sort button**: [TracksSortMenu] sits at the end of the title row. The button is part of the
  * header (not of the list) so it stays pinned where it is and the popover always opens from that
- * anchor. Its semi transparent surface lets the row underneath show through.
+ * anchor. It paints the solid surface token, so nothing behind it shows through.
  *
  * **Insets**: the tab draws edge to edge, so this header takes the status bar inset itself. Its
  * title slot reproduces the Home brand header (24dp side padding, 14dp below the status bar, 40dp
