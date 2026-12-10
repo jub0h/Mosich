@@ -61,7 +61,7 @@ private val CountTopPadding = 3.dp
  * It doubles as the travel the list needs before the first row touches the count, because the count
  * sits exactly this far above the bottom edge of the header.
  */
-private val HeaderBottomPadding = 24.dp
+private val HeaderBottomPadding = 21.dp
 
 /** Scrim opacity at the very top of the window, where the status bar sits. */
 private const val ScrimTopAlpha = 0.92f
@@ -244,7 +244,10 @@ fun TracksHeader(
 
             // The button is part of the header, not of the list, so it stays pinned here and the
             // popover always opens from this anchor.
-            TracksSortMenu()
+            TracksSortMenu(
+                fadeProgress = { countFade.value },
+                isHidden = countHidden
+            )
         }
 
         Text(

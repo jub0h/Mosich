@@ -1,8 +1,6 @@
 package com.mosich.player.feature.tabs.tracks.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -10,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,12 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
+import com.mosich.player.feature.tabs.home.components.heroBlurEffect
 
 /**
  * Sort criteria available in the Tracks tab popover.
@@ -63,7 +67,7 @@ private val DirectionButtonCorner = 8.dp
 private val PopoverCorner = 12.dp
 
 /** Alpha of the sort button surface: lets the rows and the scrim show through. */
-private const val SortButtonSurfaceAlpha = 0.55f
+private const val SortButtonSurfaceAlpha = 0.95f
 
 /** Alpha of the popover surface: more opaque than the button so the items read clearly. */
 private const val PopoverSurfaceAlpha = 0.85f
@@ -82,10 +86,14 @@ private const val PopoverSurfaceAlpha = 0.85f
  *
  * @param modifier Optional Compose modifier. The caller decides where the button sits; the
  *   popover follows it.
+ * @param fadeProgress How far the button has faded out, from 0 to 1, read at call time.
+ * @param isHidden Whether the button is currently hidden and should not receive taps.
  */
 @Composable
 fun TracksSortMenu(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fadeProgress: () -> Float = { 0f },
+    isHidden: Boolean = false
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     var selectedCriterion by remember { mutableStateOf(SortCriterion.ADDED) }
@@ -95,28 +103,40 @@ fun TracksSortMenu(
     val borderColor = MosichTheme.colors.border.deco.surface
     val iconColor = MosichTheme.colors.icon.active.bg
     val popoverContentColor = MosichTheme.colors.text.primary
-    val popoverSecondaryColor = MosichTheme.colors.text.secondary
 
-    Box(modifier = modifier) {
-        // Circular button: semi transparent surface + subtle border, no Material ripple.
+    val density = LocalDensity.current
+    val blurPx = with(density) { 5.dp.toPx() }
+
+    Box(
+        modifier = modifier
+            .offset(x = 3.dp, y = 3.dp)
+    ) {
+        // Circular button: semi transparent surface, no border, no Material ripple.
         Box(
             modifier = Modifier
                 .size(SortButtonSize)
+                .graphicsLayer {
+                    val t = fadeProgress()
+                    alpha = 1f - t
+                    val scale = 1f - 0.12f * t
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                    renderEffect = heroBlurEffect(blurPx * t)
+                }
                 .clip(CircleShape)
                 .background(surfaceColor.copy(alpha = SortButtonSurfaceAlpha))
-                .border(
-                    border = BorderStroke(1.dp, borderColor),
-                    shape = CircleShape
-                )
                 .clickable(
+                    enabled = !isHidden,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = { isExpanded = !isExpanded }
-                ),
+                )
+                .then(if (isHidden) Modifier.clearAndSetSemantics {} else Modifier),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_sort_arrow),
+                painter = painterResource(R.drawable.ic_sort),
                 contentDescription = stringResource(R.string.tracks_sort),
                 tint = iconColor,
                 modifier = Modifier.size(SortIconSize)
