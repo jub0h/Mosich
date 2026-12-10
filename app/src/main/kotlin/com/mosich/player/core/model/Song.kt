@@ -1,41 +1,44 @@
 package com.mosich.player.core.model
 
 /**
- * Modelo de dominio de una canción de la biblioteca.
+ * Domain model of a song in the library.
  *
- * Los campos provienen de dos fuentes durante el escaneo:
- * - MediaStore: id, título/artista de respaldo, duración, path y dateAdded.
- * - TagLib (propertyMap + audioProperties): metadatos descriptivos,
- *   de numeración y técnicos.
+ * Fields come from two sources during the scan:
+ * - MediaStore: id, fallback title/artist, duration, path, dateAdded and
+ *   dateModified.
+ * - TagLib (propertyMap + audioProperties): descriptive, numbering and
+ *   technical metadata.
  *
- * Todos los metadatos opcionales son nullable: si el archivo no
- * contiene el tag, el campo simplemente queda en null.
+ * All optional metadata is nullable: if the file does not contain the
+ * tag, the field simply stays null.
  */
 data class Song(
-    /** PrimaryKey, proviene de MediaStore.Audio.Media._ID. */
+    /** PrimaryKey, comes from MediaStore.Audio.Media._ID. */
     val id: Long,
     val title: String,
     val artist: String,
-    // ===== Descriptivos =====
+    // ===== Descriptive =====
     val album: String?,
     val albumArtist: String?,
     val genre: String?,
     val composer: String?,
     val lyrics: String?,
-    // ===== Numeración =====
+    // ===== Numbering =====
     val trackNumber: Int?,
     val discNumber: Int?,
     val year: Int?,
-    // ===== Técnicos / sistema =====
-    /** Duración en milisegundos. */
+    // ===== Technical / system =====
+    /** Duration in milliseconds. */
     val duration: Long,
     val path: String,
-    /** Bitrate en kb/s. */
+    /** Bitrate in kb/s. */
     val bitrate: Int?,
-    /** Sample rate en Hz. */
+    /** Sample rate in Hz. */
     val sampleRate: Int?,
-    /** Número de canales (1 = mono, 2 = stereo). */
+    /** Number of channels (1 = mono, 2 = stereo). */
     val channels: Int?,
-    /** Timestamp epoch en segundos de cuando se agregó el archivo. */
-    val dateAdded: Long
+    /** Epoch-seconds timestamp of when the file was added (MediaStore DATE_ADDED). */
+    val dateAdded: Long,
+    /** Epoch-seconds timestamp of the file's last modification (MediaStore DATE_MODIFIED). */
+    val dateModified: Long
 )

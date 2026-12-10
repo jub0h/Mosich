@@ -35,11 +35,12 @@ import javax.inject.Singleton
  * ## Data sources
  * - **MediaStore**: discovers audio files on the device
  *   (`IS_MUSIC != 0`). It is the primary source of `id`, `path`,
- *   `duration`, `dateAdded` and fallback values for `title`/`artist`.
- *   The `MediaStore.UNKNOWN_STRING` sentinel (`"<unknown>"`) is
- *   normalized to blank here (see [orBlankIfUnknown]), so tracks
- *   without tags reach the UI layer with blank title and artist,
- *   where the localized fallback labels are applied.
+ *   `duration`, `dateAdded`, `dateModified` and fallback values for
+ *   `title`/`artist`. The `MediaStore.UNKNOWN_STRING` sentinel
+ *   (`"<unknown>"`) is normalized to blank here (see [orBlankIfUnknown]),
+ *   so tracks without tags reach the UI layer with blank title and
+ *   artist, where the localized fallback labels are applied. Its `YEAR`
+ *   column is the fallback for the year when KTagLib has no `DATE` tag.
  * - **KTagLib**: user metadata extraction (title, artist, album, etc.)
  *   with TagLib 2.3.2. Takes priority over MediaStore; when it returns
  *   no value, the already-normalized MediaStore value is used. It is
@@ -312,7 +313,9 @@ class AudioRepository @Inject constructor(
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.DATE_ADDED
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.YEAR
         )
 
         val batch = ArrayList<SongEntity>(batchSize)
@@ -333,6 +336,9 @@ class AudioRepository @Inject constructor(
             val displayNameIndex =
                 cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val dateAddedIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val dateModifiedIndex =
+                cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+            val yearIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idIndex)
@@ -352,6 +358,11 @@ class AudioRepository @Inject constructor(
                 val mediaStoreAlbum = cursor.getString(albumIndex).orEmpty()
                 val durationMs = cursor.getLong(durationIndex)
                 val dateAdded = cursor.getLong(dateAddedIndex)
+                val dateModified = cursor.getLong(dateModifiedIndex)
+                // MediaStore YEAR is the year fallback when KTagLib has no
+                // DATE tag; validated against the same 1900-2100 range as
+                // parseYear() so an unknown (0) or out-of-range value stays null.
+                val mediaStoreYear = cursor.getInt(yearIndex)
 
                 // 1. Ghost filter
                 if (path.isEmpty() || !File(path).exists()) continue
@@ -388,13 +399,15 @@ class AudioRepository @Inject constructor(
                     lyrics = propertyMap?.get("LYRICS")?.firstOrNull()?.takeIf { it.isNotBlank() },
                     trackNumber = propertyMap?.get("TRACKNUMBER")?.firstOrNull()?.parseSlashFirst(),
                     discNumber = propertyMap?.get("DISCNUMBER")?.firstOrNull()?.parseSlashFirst(),
-                    year = propertyMap?.get("DATE")?.firstOrNull()?.parseYear(),
+                    year = propertyMap?.get("DATE")?.firstOrNull()?.parseYear()
+                        ?: mediaStoreYear.takeIf { it in 1900..2100 },
                     duration = durationMs,
                     path = path,
                     bitrate = metadata?.audioProperties?.bitrate,
                     sampleRate = metadata?.audioProperties?.sampleRate,
                     channels = metadata?.audioProperties?.channelCount,
-                    dateAdded = dateAdded
+                    dateAdded = dateAdded,
+                    dateModified = dateModified
                 )
 
                 batch += entity

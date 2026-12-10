@@ -20,11 +20,17 @@ import com.mosich.player.core.database.entity.SongEntity
  *
  * - version = 1: pre-release baseline. The previous seven-version
  *   migration history was squashed into this initial schema before the
- *   first public release, so there are no migrations to run yet.
- * - No destructive fallback: every future schema change MUST add a real
- *   Migration (v1 -> v2, ...) so user data (playlists, play stats) is
- *   preserved across updates. Without a required migration Room fails
- *   fast instead of silently wiping data.
+ *   first public release.
+ * - Two-stage schema policy:
+ *   - Pre-release (current): the app is unpublished and only the
+ *     developer installs it, so schema changes are folded into this
+ *     version 1 baseline (no version bump, no Migration object) and
+ *     applied by uninstalling and reinstalling the app.
+ *   - Post-release: once the app is public, every schema change MUST
+ *     bump the version and ship a real Migration so user data
+ *     (playlists, play stats) is preserved across updates.
+ * - No destructive fallback: Room fails fast on a missing required
+ *   migration instead of silently wiping data.
  * - exportSchema = false: no schema export directory is required for the
  *   current use. Enabling it is recommended when the first real migration
  *   lands, to validate migrations against the exported schema.
