@@ -1,28 +1,28 @@
-package com.mosich.player.core.database
+package com.mosich.player.core.database.dao
 
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import com.mosich.player.core.database.entity.PlayStatsEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
- * DAO de la tabla "play_stats".
+ * DAO for the "play_stats" table.
  *
- * Proporciona operaciones de actualización atómica (INSERT OR UPDATE
- * con incrementos) y queries de agregación para el repositorio de
- * historial de reproducción.
+ * Provides atomic update operations (INSERT OR UPDATE with increments)
+ * and aggregation queries for the playback history repository.
  */
 @Dao
 interface PlayStatsDao {
 
-    /** Inserta o reemplaza una fila completa de estadísticas. */
+    /** Inserts or replaces a full statistics row. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(stats: PlayStatsEntity)
 
     /**
-     * Incrementa playCount en 1 y actualiza lastPlayedAt.
-     * Si la fila no existe, la crea con playCount=1 y el resto en 0.
+     * Increments playCount by 1 and updates lastPlayedAt.
+     * If the row does not exist, creates it with playCount=1 and the rest at 0.
      */
     @Query(
         """
@@ -36,8 +36,8 @@ interface PlayStatsDao {
     suspend fun incrementPlayCount(songId: Long, timestamp: Long)
 
     /**
-     * Incrementa completedCount en 1.
-     * Si la fila no existe, la crea con completedCount=1 y el resto en 0.
+     * Increments completedCount by 1.
+     * If the row does not exist, creates it with completedCount=1 and the rest at 0.
      */
     @Query(
         """
@@ -50,10 +50,10 @@ interface PlayStatsDao {
     suspend fun incrementCompletedCount(songId: Long)
 
     /**
-     * Añade deltaMs a playedMs.
-     * Si la fila no existe, la crea con playedMs=deltaMs y el resto en 0.
+     * Adds deltaMs to playedMs.
+     * If the row does not exist, creates it with playedMs=deltaMs and the rest at 0.
      *
-     * Uso: flush al pausar/cambiar/terminar canción (delta grande).
+     * Usage: flush on pause/track change/track end (large delta).
      */
     @Query(
         """
@@ -66,12 +66,12 @@ interface PlayStatsDao {
     suspend fun addPlayedMs(songId: Long, deltaMs: Long)
 
     /**
-     * Acumula deltaMs a playedMs de forma incremental.
-     * Si la fila no existe, la crea con playedMs=deltaMs y el resto en 0.
+     * Accumulates deltaMs into playedMs incrementally.
+     * If the row does not exist, creates it with playedMs=deltaMs and the rest at 0.
      *
-     * Uso: polling de tracking en tiempo real (delta pequeño, ej. 1000ms).
-     * Diferencia con [addPlayedMs]: semántica de "acumulación progresiva"
-     * para el polling de tracking que se ejecuta cada segundo.
+     * Usage: real-time tracking polling (small delta, e.g. 1000ms).
+     * Difference from [addPlayedMs]: "progressive accumulation" semantics
+     * for the tracking polling that runs every second.
      */
     @Query(
         """
@@ -84,8 +84,8 @@ interface PlayStatsDao {
     suspend fun accumulatePlayedMs(songId: Long, deltaMs: Long)
 
     /**
-     * Estadísticas agregadas totales: suma de playCount, completedCount
-     * y playedMs de todas las canciones.
+     * Total aggregate statistics: sum of playCount, completedCount and
+     * playedMs across all songs.
      */
     @Query(
         """
@@ -98,7 +98,7 @@ interface PlayStatsDao {
     )
     fun getTotalStats(): Flow<TotalStats>
 
-    /** Canción más reproducida (por playCount). */
+    /** Most played song (by playCount). */
     @Query(
         """
         SELECT songId FROM play_stats
@@ -109,7 +109,7 @@ interface PlayStatsDao {
     fun getTopTrackId(): Flow<Long?>
 
     /**
-     * Artista más reproducido: JOIN con songs, GROUP BY artist,
+     * Most played artist: JOIN with songs, GROUP BY artist,
      * ORDER BY SUM(playCount) DESC.
      */
     @Query(
@@ -125,9 +125,8 @@ interface PlayStatsDao {
     fun getTopArtist(): Flow<String?>
 
     /**
-     * Últimas N canciones reproducidas, ordenadas por lastPlayedAt
-     * descendente. Devuelve solo los songIds; el repositorio resuelve
-     * cada id a Song usando SongDao.getByIds.
+     * Last N songs played, ordered by lastPlayedAt descending. Returns only
+     * songIds; the repository resolves each id to a Song using SongDao.getByIds.
      */
     @Query(
         """
@@ -141,7 +140,7 @@ interface PlayStatsDao {
 }
 
 /**
- * DTO de Room para estadísticas agregadas totales (resultado de
+ * Room DTO for total aggregate statistics (result of
  * [PlayStatsDao.getTotalStats]).
  */
 data class TotalStats(

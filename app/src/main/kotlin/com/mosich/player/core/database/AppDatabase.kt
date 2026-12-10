@@ -5,20 +5,31 @@ import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.mosich.player.core.database.dao.ArtistDao
+import com.mosich.player.core.database.dao.PlayStatsDao
+import com.mosich.player.core.database.dao.PlaylistDao
+import com.mosich.player.core.database.dao.SongDao
+import com.mosich.player.core.database.entity.ArtistEntity
+import com.mosich.player.core.database.entity.PlayStatsEntity
+import com.mosich.player.core.database.entity.PlaylistEntity
+import com.mosich.player.core.database.entity.PlaylistSongEntity
+import com.mosich.player.core.database.entity.SongEntity
 
 /**
- * Base de datos Room de TwedMusic.
+ * Mosich Room database.
  *
- * - version = 7: versión actual del esquema.
- * - fallbackToDestructiveMigration: como la app aún no está en
- *   producción y el usuario desinstala/instala en cada prueba,
- *   se usa migración destructiva. Cuando la app esté en producción
- *   con usuarios reales, se agregarán migraciones reales para
- *   preservar playlists y estadísticas.
- * - exportSchema = false: no se requiere directorio de exportación
- *   de esquemas para el uso actual del proyecto.
- * - La instancia única la gestiona Hilt (ver `di/DatabaseModule`).
- * - Room3 requiere un SQLiteDriver: se usa BundledSQLiteDriver.
+ * - version = 1: pre-release baseline. The previous seven-version
+ *   migration history was squashed into this initial schema before the
+ *   first public release, so there are no migrations to run yet.
+ * - No destructive fallback: every future schema change MUST add a real
+ *   Migration (v1 -> v2, ...) so user data (playlists, play stats) is
+ *   preserved across updates. Without a required migration Room fails
+ *   fast instead of silently wiping data.
+ * - exportSchema = false: no schema export directory is required for the
+ *   current use. Enabling it is recommended when the first real migration
+ *   lands, to validate migrations against the exported schema.
+ * - The single instance is managed by Hilt (see di/DatabaseModule).
+ * - Room3 requires a SQLiteDriver: BundledSQLiteDriver is used.
  */
 @Database(
     entities = [
@@ -28,7 +39,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
         PlaylistSongEntity::class,
         PlayStatsEntity::class
     ],
-    version = 7,
+    version = 1,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,16 +53,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playStatsDao(): PlayStatsDao
 
     companion object {
-        private const val DATABASE_NAME = "twedmusic.db"
+        private const val DATABASE_NAME = "mosich.db"
 
         /**
-         * Construye la base de datos. Hilt la llama una sola vez
-         * (singleton), por lo que ya no hace falta un `getInstance`.
+         * Builds the database. Hilt calls it once (singleton), so a
+         * `getInstance` is no longer needed.
          */
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
                 .setDriver(BundledSQLiteDriver())
-                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
 }

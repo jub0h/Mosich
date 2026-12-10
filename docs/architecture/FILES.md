@@ -301,6 +301,7 @@ An application-level equalizer is not implemented.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Tracks tab screen.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel for the tracks tab.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksHeader.kt`** — Header composable for the tracks tab (title, count, blur effects).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksSortMenu.kt`** — Sort menu composable for the tracks tab (options for sorting by title, artist, album, duration, etc., with ascending/descending indicators).
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
@@ -317,6 +318,8 @@ An application-level equalizer is not implemented.
 - **`app/src/main/res/drawable/ic_app_logo.xml`** — Application logo drawable.
 - **`app/src/main/res/drawable/ic_arrow_back_ios.xml`** — Back-arrow icon.
 - **`app/src/main/res/drawable/ic_arrow_forward_ios.xml`** — Forward-arrow icon.
+- **`app/src/main/res/drawable/ic_arrow_downward.xml`** — Downward arrow icon (used for sort direction).
+- **`app/src/main/res/drawable/ic_arrow_upward.xml`** — Upward arrow icon (used for sort direction).
 - **`app/src/main/res/drawable/ic_artist_filled.xml`** — Filled artist icon.
 - **`app/src/main/res/drawable/ic_artist_outline.xml`** — Outline artist icon.
 - **`app/src/main/res/drawable/ic_battery_full.xml`** — Battery icon.
@@ -363,12 +366,16 @@ An application-level equalizer is not implemented.
 - **`app/src/main/res/drawable/ic_play_circle_filled.xml`** — Play-circle icon.
 - **`app/src/main/res/drawable/ic_playlist_play.xml`** — Playlist-play icon.
 - **`app/src/main/res/drawable/ic_queue_music.xml`** — Queue-music icon.
+- **`app/src/main/res/drawable/ic_radio_button_checked.xml`** — Checked radio-button icon.
+- **`app/src/main/res/drawable/ic_radio_button_unchecked.xml`** — Unchecked radio-button icon.
 - **`app/src/main/res/drawable/ic_repeat.xml`** — Repeat icon.
 - **`app/src/main/res/drawable/ic_repeat_one.xml`** — Repeat-one icon.
 - **`app/src/main/res/drawable/ic_search.xml`** — Search icon.
 - **`app/src/main/res/drawable/ic_security.xml`** — Security icon.
 - **`app/src/main/res/drawable/ic_settings_filled.xml`** — Settings icon.
 - **`app/src/main/res/drawable/ic_shuffle.xml`** — Shuffle icon.
+- **`app/src/main/res/drawable/ic_sort.xml`** — Sort icon.
+- **`app/src/main/res/drawable/ic_sort_arrow.xml`** — Sort-arrow icon.
 - **`app/src/main/res/drawable/ic_skip_next_filled.xml`** — Skip-next icon.
 - **`app/src/main/res/drawable/ic_skip_previous_filled.xml`** — Skip-previous icon.
 - **`app/src/main/res/drawable/ic_timer_filled.xml`** — Timer icon.

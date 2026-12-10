@@ -1,33 +1,33 @@
-package com.mosich.player.core.database
+package com.mosich.player.core.database.dao
 
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import com.mosich.player.core.database.entity.ArtistEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
- * DAO de la tabla "artists" (caché reconstruible del enriquecimiento
- * remoto MusicBrainz → Fanart.tv). Limitado al acceso a datos; la
- * orquestación vive en
+ * DAO for the "artists" table (rebuildable cache of the remote Deezer
+ * enrichment). Limited to data access; orchestration lives in
  * [com.mosich.player.core.data.repository.ArtistImageRepository].
  */
 @Dao
 interface ArtistDao {
 
-    /** Inserta o actualiza artistas por nombre (REPLACE). */
+    /** Inserts or updates artists by name (REPLACE). */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(artists: List<ArtistEntity>)
 
-    /** Un artista por nombre; null si nunca fue enriquecido. */
+    /** One artist by name; null if it was never enriched. */
     @Query("SELECT * FROM artists WHERE name = :name")
     suspend fun getByName(name: String): ArtistEntity?
 
-    /** Todos los artistas enriquecidos (no reactivo), para el arranque del enriquecido. */
+    /** All enriched artists (non-reactive), for the enrichment startup. */
     @Query("SELECT * FROM artists")
     suspend fun getAllOnce(): List<ArtistEntity>
 
-    /** Todos los artistas enriquecidos (reactivo), para UI y mapeo de disco. */
+    /** All enriched artists (reactive), for UI and disc mapping. */
     @Query("SELECT * FROM artists")
     fun getAll(): Flow<List<ArtistEntity>>
 }

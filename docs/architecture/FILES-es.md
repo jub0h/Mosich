@@ -301,6 +301,7 @@ No está implementado un ecualizador a nivel de aplicación.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Pantalla de la pestaña de pistas.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel de la pestaña de pistas.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksHeader.kt`** — Composable de cabecera para la pestaña de pistas (título, contador, efectos de desenfoque).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksSortMenu.kt`** — Composable de menú de ordenamiento para la pestaña de pistas (opciones para ordenar por título, artista, álbum, duración, etc., con indicadores ascendente/descendente).
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
@@ -317,6 +318,8 @@ No está implementado un ecualizador a nivel de aplicación.
 - **`app/src/main/res/drawable/ic_app_logo.xml`** — Drawable del logo de la aplicación.
 - **`app/src/main/res/drawable/ic_arrow_back_ios.xml`** — Icono de flecha atrás.
 - **`app/src/main/res/drawable/ic_arrow_forward_ios.xml`** — Icono de flecha adelante.
+- **`app/src/main/res/drawable/ic_arrow_downward.xml`** — Icono de flecha hacia abajo (usado para dirección de ordenamiento).
+- **`app/src/main/res/drawable/ic_arrow_upward.xml`** — Icono de flecha hacia arriba (usado para dirección de ordenamiento).
 - **`app/src/main/res/drawable/ic_artist_filled.xml`** — Icono de artista relleno.
 - **`app/src/main/res/drawable/ic_artist_outline.xml`** — Icono de artista en contorno.
 - **`app/src/main/res/drawable/ic_battery_full.xml`** — Icono de batería.
@@ -363,12 +366,16 @@ No está implementado un ecualizador a nivel de aplicación.
 - **`app/src/main/res/drawable/ic_play_circle_filled.xml`** — Icono de reproducción en círculo.
 - **`app/src/main/res/drawable/ic_playlist_play.xml`** — Icono de reproducción de lista.
 - **`app/src/main/res/drawable/ic_queue_music.xml`** — Icono de cola de música.
+- **`app/src/main/res/drawable/ic_radio_button_checked.xml`** — Icono de botón de radio seleccionado.
+- **`app/src/main/res/drawable/ic_radio_button_unchecked.xml`** — Icono de botón de radio no seleccionado.
 - **`app/src/main/res/drawable/ic_repeat.xml`** — Icono de repetición.
 - **`app/src/main/res/drawable/ic_repeat_one.xml`** — Icono de repetición de una pista.
 - **`app/src/main/res/drawable/ic_search.xml`** — Icono de búsqueda.
 - **`app/src/main/res/drawable/ic_security.xml`** — Icono de seguridad.
 - **`app/src/main/res/drawable/ic_settings_filled.xml`** — Icono de ajustes.
 - **`app/src/main/res/drawable/ic_shuffle.xml`** — Icono de aleatorio.
+- **`app/src/main/res/drawable/ic_sort.xml`** — Icono de ordenar.
+- **`app/src/main/res/drawable/ic_sort_arrow.xml`** — Icono de flecha de ordenamiento.
 - **`app/src/main/res/drawable/ic_skip_next_filled.xml`** — Icono de siguiente.
 - **`app/src/main/res/drawable/ic_skip_previous_filled.xml`** — Icono de anterior.
 - **`app/src/main/res/drawable/ic_timer_filled.xml`** — Icono de temporizador.
