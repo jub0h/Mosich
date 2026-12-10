@@ -149,5 +149,6 @@
     <string name="tracks_sort_criterion_modified">Fecha de modificación</string>
     <string name="tracks_sort_criterion_added">Fecha de agregado</string>
     <string name="tracks_sort_direction_ascending">Ascendente</string>
-    <string name="tracks_sort_direction_descending">Descendente</string>  
+    <string name="tracks_sort_direction_descending">Descendente</string>
+    <string name="tracks_sort_title">Orden</string>  
 </resources>
