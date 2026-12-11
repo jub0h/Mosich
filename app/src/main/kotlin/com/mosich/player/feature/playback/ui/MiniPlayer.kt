@@ -1,9 +1,7 @@
 package com.mosich.player.feature.playback.ui
 
-import com.mosich.player.core.designsystem.theme.MosichTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +36,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import com.mosich.player.R
+import com.mosich.player.core.designsystem.theme.MosichTheme
 
 /** Height of the mini player (matches TrackRow). */
 private val MiniPlayerHeight = 72.dp
@@ -72,12 +68,6 @@ private val PlaceholderIconSize = 26.dp
  */
 private val ProgressBarHeight = 3.dp
 
-/** Swipe down threshold to dismiss (stops the stream). */
-private val DismissDragThreshold = 80.dp
-
-/** Swipe up threshold to expand (opens Now Playing). */
-private val ExpandDragThreshold = 80.dp
-
 /**
  * Mini player inside the unified panel.
  *
@@ -97,19 +87,17 @@ private val ExpandDragThreshold = 80.dp
  *   foreground fill (control.fill, proportional to the playback
  *   progress). Both use CircleShape for fully rounded ends.
  *
- * ## Gestures
- * - Tap on cover/texts or swipe **up** → [onExpand] (Now Playing).
- * - Swipe **down** → [onDismiss] (stops the stream).
- * - The prev / play-pause / next buttons do not open Now Playing.
- * - The progress bar is strictly visual: no touch events, no seeking,
- *   no thumb. It updates reactively according to `state.progress`.
+ * This component no longer owns gestures or the cover art itself. The cover art is rendered by
+ * a shared layer in [MainScreen] to enable the interactive transition to Now Playing. This
+ * component exposes its contents for layout but does not capture taps or drags; those are
+ * handled by the parent.
  *
- * ## Cover art memory optimization
- * The cover art is loaded via [ImageRequest] with a fixed 52dp size
- * (converted to pixels according to screen density). Coil performs
- * downsampling during decode (inSampleSize) instead of loading the
- * full image and scaling it, drastically reducing the memory peak
- * when the player is visible for long periods.
+ * @param state Current playback state.
+ * @param onPlayPause Called when the play/pause button is tapped.
+ * @param onSkipPrevious Called when the skip previous button is tapped.
+ * @param onSkipNext Called when the skip next button is tapped.
+ * @param compactPhase Animation phase from 0f (fully visible) to 1f (fully hidden). Drives the
+ *   vertical offset and opacity of the mini player content.
  */
 @Composable
 fun MiniPlayer(
@@ -117,16 +105,13 @@ fun MiniPlayer(
     onPlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
-    onDismiss: () -> Unit,
-    onExpand: () -> Unit,
+    compactPhase: Float,
     modifier: Modifier = Modifier
 ) {
     val titleColor = MosichTheme.colors.text.primary
     val subtitleColor = MosichTheme.colors.text.secondary
     val progressFillColor = MosichTheme.colors.control.fill
     val progressTrackColor = MosichTheme.colors.icon.inactive.surface
-    val placeholderBg = MosichTheme.colors.e1
-    val placeholderIconColor = MosichTheme.colors.icon.deco.e1
     val density = LocalDensity.current
 
     // Localized fallbacks for blank tags.
@@ -135,126 +120,80 @@ fun MiniPlayer(
     val titleText = state.title.ifBlank { unknownTitle }
     val artistText = state.artist.ifBlank { unknownArtist }
 
-    // Thumbnail size in pixels for Coil, derived from the 52dp constant.
-    // Coil performs downsampling during decode (inSampleSize) instead
-    // of loading the full image, reducing the memory peak.
-    val thumbnailPx = with(density) { CoverSize.roundToPx() }
-
-    val dismissThresholdPx = with(density) { DismissDragThreshold.toPx() }
-    val expandThresholdPx = with(density) { ExpandDragThreshold.toPx() }
-
-    var dragAccum by remember { mutableFloatStateOf(0f) }
-    val infoInteraction = remember { MutableInteractionSource() }
-
     // Guard against NaN/Infinity: if the state ever reports a non-finite
     // progress, treat it as 0 so the layout does not crash.
     val progressFraction =
         state.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
 
+    // Vertical offset for the compact phase: content slides down as it fades out.
+    val verticalOffset = with(density) { (compactPhase * 20f).dp.toPx() }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(MiniPlayerHeight)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { _, dragAmount ->
-                        dragAccum += dragAmount
-                    },
-                    onDragEnd = {
-                        when {
-                            dragAccum >= dismissThresholdPx -> onDismiss()
-                            dragAccum <= -expandThresholdPx -> onExpand()
-                        }
-                        dragAccum = 0f
-                    },
-                    onDragCancel = { dragAccum = 0f }
-                )
-            }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(end = 8.dp),
+                .padding(end = 8.dp)
+                .graphicsLayer {
+                    alpha = 1f - compactPhase
+                    translationY = verticalOffset
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Info touch area → expand
-            Row(
+            // Cover placeholder: the actual cover is rendered by the shared layer.
+            // This box reserves the space and shows the placeholder when no cover exists.
+            Box(
+                modifier = Modifier
+                    .padding(
+                        start = CoverLeftEdge,
+                        top = CoverVerticalPadding,
+                        bottom = CoverVerticalPadding
+                    )
+                    .size(CoverSize)
+                    .clip(RoundedCornerShape(CoverCorner))
+                    .background(MosichTheme.colors.e1),
+                contentAlignment = Alignment.Center
+            ) {
+                // Placeholder icon (always drawn underneath)
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_music_note_filled),
+                    contentDescription = null,
+                    tint = MosichTheme.colors.icon.deco.e1,
+                    modifier = Modifier.size(PlaceholderIconSize)
+                )
+            }
+
+            // Text block: title + artist, vertically centered within
+            // the cover's 52dp band.
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .clickable(
-                        interactionSource = infoInteraction,
-                        indication = null,
-                        onClick = onExpand
-                    ),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.CenterVertically)
+                    .padding(start = CoverToTextSpacing, end = 8.dp)
             ) {
-                // Cover art (or placeholder if there is no cover).
-                // Vertically centered: (72dp - 52dp) / 2 = 10dp top/bottom.
-                Box(
-                    modifier = Modifier
-                        .padding(
-                            start = CoverLeftEdge,
-                            top = CoverVerticalPadding,
-                            bottom = CoverVerticalPadding
-                        )
-                        .size(CoverSize)
-                        .clip(RoundedCornerShape(CoverCorner))
-                        .background(placeholderBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Placeholder icon (always drawn underneath)
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_music_note_filled),
-                        contentDescription = null,
-                        tint = placeholderIconColor,
-                        modifier = Modifier.size(PlaceholderIconSize)
-                    )
-
-                    // Cover art on top of the placeholder (only if it exists).
-                    if (state.coverFile != null) {
-                        val request = ImageRequest.Builder(LocalContext.current)
-                            .data(state.coverFile)
-                            .size(CoilSize(thumbnailPx, thumbnailPx))
-                            .build()
-                        AsyncImage(
-                            model = request,
-                            contentDescription = titleText,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
-                        )
-                    }
-                }
-
-                // Text block: title + artist, vertically centered within
-                // the cover's 52dp band.
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .align(Alignment.CenterVertically)
-                        .padding(start = CoverToTextSpacing, end = 8.dp)
-                ) {
-                    Text(
-                        text = titleText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = titleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(TitleToArtistSpacing))
-                    Text(
-                        text = artistText,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp
-                        ),
-                        color = subtitleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(TitleToArtistSpacing))
+                Text(
+                    text = artistText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp
+                    ),
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // Transport buttons: skip previous, play/pause, skip next
@@ -292,6 +231,9 @@ fun MiniPlayer(
                 .align(Alignment.BottomCenter)
                 .clip(CircleShape)
                 .background(progressTrackColor)
+                .graphicsLayer {
+                    alpha = 1f - compactPhase
+                }
         ) {
             Box(
                 modifier = Modifier

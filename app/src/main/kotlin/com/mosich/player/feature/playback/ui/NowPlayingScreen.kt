@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,9 +86,6 @@ private val CoverStrokeWidth = 1.5.dp
 /** Fixed block of seek + transport + secondary actions from the bottom. */
 private val ControlsBlockHeight = 250.dp
 
-private val CloseDragThreshold = 120.dp
-
-
 /**
  * Now Playing screen (expanded panel).
  *
@@ -100,12 +96,29 @@ private val CloseDragThreshold = 120.dp
  *   (edit / lyrics / favorite / queue / more).
  * This way the transport does not shift down when the title or artist
  * take 2 lines.
+ *
+ * This component no longer owns gestures or the cover art itself. The cover art is rendered by
+ * a shared layer in [MainScreen] to enable the interactive transition from the mini player.
+ * This component exposes its contents for layout but does not capture taps or drags; those are
+ * handled by the parent.
+ *
+ * @param state Current playback state.
+ * @param onPlayPause Called when the play/pause button is tapped.
+ * @param onSkipPrevious Called when the skip previous button is tapped.
+ * @param onSkipNext Called when the skip next button is tapped.
+ * @param onSeek Called when the user finishes scrubbing the seekbar.
+ * @param onToggleShuffle Called when the shuffle button is tapped.
+ * @param onCycleRepeat Called when the repeat button is tapped.
+ * @param onSkipToQueueIndex Called when a queue entry is tapped.
+ * @param expandedPhase Animation phase from 0f (fully hidden) to 1f (fully visible). Drives the
+ *   horizontal offset and opacity of the Now Playing content.
+ * @param enableBackHandler Whether the back button should close the Now Playing screen.
+ * @param onClose Called when the back button is pressed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
     state: PlayerUiState,
-    onClose: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -113,54 +126,45 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSkipToQueueIndex: (Int) -> Unit,
-    expandProgress: Float = 1f,
+    expandedPhase: Float,
+    enableBackHandler: Boolean,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(enabled = expandProgress > 0.85f, onBack = onClose)
+    BackHandler(enabled = enableBackHandler, onBack = onClose)
 
     val titleColor = MosichTheme.colors.text.primary
     val subtitleColor = MosichTheme.colors.text.secondary
     val metaColor = MosichTheme.colors.text.tertiary
     val accentColor = MosichTheme.colors.control.fill
-    val placeholderBg = MosichTheme.colors.e1
-    val placeholderIconColor = MosichTheme.colors.icon.deco.e1
     val density = LocalDensity.current
-    val closeThresholdPx = with(density) { CloseDragThreshold.toPx() }
 
-    var dragAccum by remember { mutableFloatStateOf(0f) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubProgress by remember { mutableFloatStateOf(0f) }
     var showQueue by remember { mutableStateOf(false) }
     var showAudioProcessing by remember { mutableStateOf(false) }
 
     val displayProgress = if (scrubbing) scrubProgress else state.progress
-    val progress = expandProgress.coerceIn(0f, 1f)
+
+    // Horizontal offset for the expanded phase: content slides in from the right.
+    val horizontalOffset = with(density) { ((1f - expandedPhase) * 40f).dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .pointerInput(expandProgress) {
-                if (expandProgress < 0.85f) return@pointerInput
-                detectVerticalDragGestures(
-                    onVerticalDrag = { _, dragAmount ->
-                        if (dragAmount > 0f) dragAccum += dragAmount
-                    },
-                    onDragEnd = {
-                        if (dragAccum >= closeThresholdPx) onClose()
-                        dragAccum = 0f
-                    },
-                    onDragCancel = { dragAccum = 0f }
-                )
-            }
     ) {
-        // ——— Top zone (flexible): handle + cover + texts ———
+        // ——— Top zone (flexible): handle + cover placeholder + texts ———
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = ContentHorizontalPadding)
-                .padding(bottom = ControlsBlockHeight),
+                .padding(bottom = ControlsBlockHeight)
+                .graphicsLayer {
+                    alpha = expandedPhase
+                    translationX = horizontalOffset
+                },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -169,19 +173,14 @@ fun NowPlayingScreen(
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(MosichTheme.colors.border.deco.surface)
-                    .graphicsLayer {
-                        alpha = ((progress - 0.4f) / 0.4f).coerceIn(0f, 1f)
-                    }
             )
 
-            // Cover: full width within the padding → scales with any DPI
+            // Cover placeholder: the actual cover is rendered by the shared layer.
+            // This box reserves the space for the full-screen cover.
             Box(
                 modifier = Modifier
                     .weight(1f, fill = true)
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = ((progress - 0.15f) / 0.5f).coerceIn(0f, 1f)
-                    },
+                    .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 val coverShape = RoundedCornerShape(CoverCornerFull)
@@ -194,7 +193,7 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .aspectRatio(1f)
                         .clip(coverShape)
-                        .background(placeholderBg)
+                        .background(MosichTheme.colors.e1)
                         .drawBehind {
                             val inset = strokeWidthPx / 2f
                             val path = Path().apply {
@@ -223,27 +222,9 @@ fun NowPlayingScreen(
                     Icon(
                         painter = painterResource(R.drawable.ic_music_note_filled),
                         contentDescription = null,
-                        tint = placeholderIconColor,
+                        tint = MosichTheme.colors.icon.deco.e1,
                         modifier = Modifier.fillMaxWidth(0.28f)
                     )
-                    val cover = state.coverFile
-                    if (cover != null) {
-                        val sidePx = with(density) {
-                            // ~ screen width minus padding; Coil downsamples
-                            (400.dp).roundToPx()
-                        }
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(cover)
-                                .size(CoilSize(sidePx, sidePx))
-                                .build(),
-                            contentDescription = state.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(coverShape)
-                        )
-                    }
                 }
             }
 
@@ -252,10 +233,7 @@ fun NowPlayingScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 64.dp)
-                    .padding(top = 16.dp, bottom = 8.dp)
-                    .graphicsLayer {
-                        alpha = ((progress - 0.25f) / 0.45f).coerceIn(0f, 1f)
-                    },
+                    .padding(top = 16.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -294,7 +272,8 @@ fun NowPlayingScreen(
                 .height(ControlsBlockHeight)
                 .padding(horizontal = ContentHorizontalPadding)
                 .graphicsLayer {
-                    alpha = ((progress - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                    alpha = expandedPhase
+                    translationX = horizontalOffset
                 },
             verticalArrangement = Arrangement.SpaceBetween
         ) {

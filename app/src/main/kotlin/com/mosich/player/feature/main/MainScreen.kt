@@ -1,10 +1,8 @@
 package com.mosich.player.feature.main
 
-import com.mosich.player.core.designsystem.theme.MosichTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -12,55 +10,105 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.graphics.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Size as CoilSize
+import com.mosich.player.R
+import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.main.components.BottomNavigationPanel
 import com.mosich.player.feature.playback.ui.MiniPlayer
 import com.mosich.player.feature.playback.ui.NowPlayingScreen
 import com.mosich.player.feature.playback.ui.PlayerViewModel
+import com.mosich.player.feature.playback.ui.rememberNowPlayingTransitionController
 import com.mosich.player.feature.search.SearchScreen
 import com.mosich.player.feature.tabs.albums.AlbumsScreen
 import com.mosich.player.feature.tabs.artists.ArtistsScreen
 import com.mosich.player.feature.tabs.home.HomeScreen
 import com.mosich.player.feature.tabs.playlist.PlaylistScreen
 import com.mosich.player.feature.tabs.tracks.TracksScreen
+import java.io.File
 
 private val BottomPanelTopCorner = 25.dp
 private val BottomPanelTopBorder = 1.dp
-private val PanelAnimMs = 420
+
+/** Corner radius of the cover in its compact (mini player) state. */
+private val CoverCornerCompact = 8.dp
+
+/** Corner radius of the cover in its expanded (Now Playing) state. */
+private val CoverCornerExpanded = 20.dp
+
+/** Size of the cover in its compact (mini player) state. */
+private val CoverSizeCompact = 52.dp
+
+/** Left margin of the compact cover. */
+private val CoverLeftEdgeCompact = 24.dp
+
+/** Vertical breathing room of the compact cover within the 72dp mini player. */
+private val CoverTopCompact = 10.dp
+
+/** Horizontal padding of the expanded cover. */
+private val CoverPaddingExpanded = 28.dp
+
+/** Height of the handle area above the expanded cover (8dp top + 4dp handle + 25dp bottom). */
+private val HandleAreaHeight = 37.dp
 
 /**
  * Main screen of Mosich.
  *
  * The unified bottom panel **stretches** up to Now Playing:
- * - Same Surface: height, corners and color animate together.
+ * - Same Surface: height, corners and color are driven by the transition controller's progress.
  * - Mini + nav fade out; Now Playing content appears.
  * - It's not a separate overlay: it's the panel that grows.
+ * - A shared cover art layer interpolates between the compact and expanded positions, ensuring
+ *   a continuous visual transition without crossfading between two separate images.
+ *
+ * **Gestures**: a single centralized gesture system on the Surface handles taps and vertical
+ * drags. Buttons inside MiniPlayer and NowPlayingScreen consume their own tap events, so they
+ * do not trigger the expand/collapse transition.
  *
  * **Insets**: the shell draws edge to edge and does not inset itself. Each piece takes what it
  * needs, so Home can run its hero under the status bar and Tracks can put its pinned title at the
@@ -80,16 +128,24 @@ fun MainScreen(
     // The redesign removed the top bar, which was the only trigger for search. The overlay and its
     // state are kept wired so the next phase only has to connect its new entry point.
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
-    var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
+    val controller = rememberNowPlayingTransitionController()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val panelBorderColor = MosichTheme.colors.border.deco.surface
     val surfaceVariant = MosichTheme.colors.surface
     val backgroundColor = MosichTheme.colors.bg
+    val density = LocalDensity.current
 
+    // Collapse the panel when the player is no longer visible (e.g., after dismissAndStop).
     LaunchedEffect(playerState.isVisible) {
-        if (!playerState.isVisible) isNowPlayingOpen = false
+        if (!playerState.isVisible) {
+            controller.collapse()
+        }
     }
+
+    // Gesture state for velocity calculation during drags.
+    var lastDragTime by remember { mutableLongStateOf(0L) }
+    var lastVelocityY by remember { mutableFloatStateOf(0f) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -98,27 +154,15 @@ fun MainScreen(
     ) {
         val fullHeight = maxHeight
         val collapsedHeight = if (playerState.isVisible) 194.dp else 130.dp
-        val targetHeight =
-            if (isNowPlayingOpen && playerState.isVisible) fullHeight else collapsedHeight
+        val screenWidth = maxWidth
+        val screenHeight = maxHeight
+        val statusBarsTop = WindowInsets.statusBars.getTop(density)
 
-        val animatedHeight by animateDpAsState(
-            targetValue = targetHeight,
-            animationSpec = tween(PanelAnimMs, easing = FastOutSlowInEasing),
-            label = "panelHeight"
-        )
-
-        val expandFraction = if (fullHeight > collapsedHeight) {
-            ((animatedHeight - collapsedHeight) / (fullHeight - collapsedHeight))
-                .coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-
-        val cornerRadius by animateDpAsState(
-            targetValue = if (isNowPlayingOpen) 0.dp else BottomPanelTopCorner,
-            animationSpec = tween(PanelAnimMs, easing = FastOutSlowInEasing),
-            label = "panelCorner"
-        )
+        // Derive panel properties from the master progress.
+        val progress = controller.progress
+        val panelHeight = lerp(collapsedHeight, fullHeight, progress)
+        val cornerRadius = lerp(BottomPanelTopCorner, 0.dp, progress)
+        val panelColor = lerp(surfaceVariant, backgroundColor, progress)
 
         // List padding: always the collapsed one so the panel grows on top
         val listBottomPadding = collapsedHeight
@@ -135,7 +179,7 @@ fun MainScreen(
                 .padding(top = 0.dp, bottom = listBottomPadding)
         ) { tab ->
             if (tab == NavTab.HOME) {
-                HomeScreen(isObscured = { isNowPlayingOpen || isSearchOpen })
+                HomeScreen(isObscured = { controller.isOpen || isSearchOpen })
             } else {
                 Box(
                     modifier = Modifier
@@ -160,16 +204,16 @@ fun MainScreen(
             }
         }
 
-        // Single panel that stretches
+        // Single panel that stretches, driven by the transition controller.
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(animatedHeight)
+                .height(panelHeight)
                 .drawWithContent {
                     drawContent()
                     // Top border only while not full screen
-                    if (expandFraction < 0.92f) {
+                    if (progress < 0.92f) {
                         val stroke = BottomPanelTopBorder.toPx()
                         val corner = cornerRadius.toPx().coerceAtLeast(0.1f)
                         val path = Path().apply {
@@ -199,28 +243,52 @@ fun MainScreen(
                             style = Stroke(width = stroke, cap = StrokeCap.Round)
                         )
                     }
+                }
+                // Tap gesture: expand when collapsed.
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = {
+                            if (controller.progress < 0.5f && playerState.isVisible) {
+                                controller.expand()
+                            }
+                        }
+                    )
+                }
+                // Drag gesture: follow the finger and settle on release.
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { _ ->
+                            lastDragTime = System.currentTimeMillis()
+                            lastVelocityY = 0f
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            val currentTime = System.currentTimeMillis()
+                            val deltaTime = (currentTime - lastDragTime).coerceAtLeast(1L)
+                            lastVelocityY = (dragAmount / deltaTime) * 1000f
+                            lastDragTime = currentTime
+                            controller.onDrag(dragAmount)
+                        },
+                        onDragEnd = {
+                            controller.onDragEnd(lastVelocityY)
+                        },
+                        onDragCancel = {
+                            controller.onDragEnd(0f)
+                        }
+                    )
                 },
             shape = RoundedCornerShape(
                 topStart = cornerRadius,
                 topEnd = cornerRadius
             ),
-            // surfaceVariant → background (#000 in dark) when expanding
-            color = androidx.compose.ui.graphics.lerp(
-                surfaceVariant,
-                backgroundColor,
-                expandFraction
-            )
+            color = panelColor
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Collapsed layer: mini + nav (fades when going up)
-                if (expandFraction < 0.99f) {
+                // Collapsed layer: mini + nav
+                if (progress < 0.99f) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .graphicsLayer {
-                                alpha = (1f - expandFraction * 1.4f).coerceIn(0f, 1f)
-                            }
                     ) {
                         AnimatedVisibility(
                             visible = playerState.isVisible,
@@ -238,23 +306,22 @@ fun MainScreen(
                                 onPlayPause = playerViewModel::togglePlayPause,
                                 onSkipPrevious = playerViewModel::skipToPrevious,
                                 onSkipNext = playerViewModel::skipToNext,
-                                onDismiss = playerViewModel::dismissAndStop,
-                                onExpand = { isNowPlayingOpen = true }
+                                compactPhase = controller.compactPhase
                             )
                         }
                         BottomNavigationPanel(
                             selectedTab = selectedTab,
                             onTabSelected = { selectedTab = it },
+                            compactPhase = controller.compactPhase,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
 
-                // Expanded layer: Now Playing (appears with the stretch)
-                if (expandFraction > 0.02f && playerState.isVisible) {
+                // Expanded layer: Now Playing
+                if (progress > 0.02f && playerState.isVisible) {
                     NowPlayingScreen(
                         state = playerState,
-                        onClose = { isNowPlayingOpen = false },
                         onPlayPause = playerViewModel::togglePlayPause,
                         onSkipPrevious = playerViewModel::skipToPrevious,
                         onSkipNext = playerViewModel::skipToNext,
@@ -262,12 +329,63 @@ fun MainScreen(
                         onToggleShuffle = playerViewModel::toggleShuffle,
                         onCycleRepeat = playerViewModel::cycleRepeatMode,
                         onSkipToQueueIndex = playerViewModel::skipToQueueIndex,
-                        expandProgress = expandFraction,
+                        expandedPhase = controller.expandedPhase,
+                        enableBackHandler = progress > 0.85f,
+                        onClose = { controller.collapse() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        // Shared cover art layer: a single visual representation that interpolates between
+        // the compact (mini player) and expanded (Now Playing) positions. This ensures a
+        // continuous transition without crossfading between two separate images.
+        if (playerState.isVisible) {
+            // Compact rect: 52x52dp at the mini player's cover position.
+            val compactLeft = CoverLeftEdgeCompact
+            val compactTop = screenHeight - collapsedHeight + CoverTopCompact
+            val compactSize = CoverSizeCompact
+
+            // Expanded rect: full-width square in the Now Playing top zone.
+            val expandedLeft = CoverPaddingExpanded
+            val expandedTop = with(density) { statusBarsTop.toDp() } + HandleAreaHeight
+            val expandedSize = screenWidth - (CoverPaddingExpanded * 2)
+
+            // Interpolate based on cover phase.
+            val coverLeft = lerp(compactLeft, expandedLeft, controller.coverPhase)
+            val coverTop = lerp(compactTop, expandedTop, controller.coverPhase)
+            val coverSize = lerp(compactSize, expandedSize, controller.coverPhase)
+            val coverCorner = lerp(CoverCornerCompact, CoverCornerExpanded, controller.coverPhase)
+
+            Box(
+                modifier = Modifier
+                    .padding(start = coverLeft, top = coverTop)
+                    .size(coverSize)
+                    .clip(RoundedCornerShape(coverCorner))
+                    .background(MosichTheme.colors.e1),
+                contentAlignment = Alignment.Center
+            ) {
+                // Placeholder icon (always drawn underneath)
+                Icon(
+                    painter = painterResource(R.drawable.ic_music_note_filled),
+                    contentDescription = null,
+                    tint = MosichTheme.colors.icon.deco.e1,
+                    modifier = Modifier.fillMaxSize(0.28f)
+                )
+                // Cover image
+                if (playerState.coverFile != null) {
+                    val coverSizePx = with(density) { coverSize.roundToPx() }
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(playerState.coverFile)
+                            .size(CoilSize(coverSizePx, coverSizePx))
+                            .build(),
+                        contentDescription = playerState.title,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = ((expandFraction - 0.15f) / 0.55f).coerceIn(0f, 1f)
-                            }
+                            .clip(RoundedCornerShape(coverCorner))
                     )
                 }
             }

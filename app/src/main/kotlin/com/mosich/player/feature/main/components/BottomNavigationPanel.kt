@@ -1,6 +1,5 @@
 package com.mosich.player.feature.main.components
 
-import com.mosich.player.core.designsystem.theme.MosichTheme
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -24,10 +23,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
+import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.main.NavTab
+
+/** Subtle downward shift applied to the nav panel at full compact phase, in dp. */
+private val NavCompactOffset = 12.dp
 
 /**
  * Icon content of the bottom navigation panel.
@@ -39,18 +44,32 @@ import com.mosich.player.feature.main.NavTab
  * - Fixed height of 130 dp (includes navigationBars padding).
  * - Crossfade outline/filled + active icon elevation (300 ms).
  * - No ripple.
+ *
+ * @param selectedTab Currently selected tab.
+ * @param onTabSelected Called when a tab is tapped.
+ * @param compactPhase Animation phase from 0f (fully visible) to 1f (fully hidden). Drives the
+ *   opacity and a subtle downward offset of the navigation panel during the expand transition.
+ * @param modifier Optional Compose modifier.
  */
 @Composable
 fun BottomNavigationPanel(
     selectedTab: NavTab,
     onTabSelected: (NavTab) -> Unit,
+    compactPhase: Float,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val verticalOffsetPx = with(density) { (compactPhase * NavCompactOffset.value).dp.toPx() }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(130.dp)
             .windowInsetsPadding(WindowInsets.navigationBars)
+            .graphicsLayer {
+                alpha = 1f - compactPhase
+                translationY = verticalOffsetPx
+            }
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
