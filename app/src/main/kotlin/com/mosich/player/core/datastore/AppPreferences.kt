@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.mosich.player.core.model.SortCriterion
+import com.mosich.player.core.model.SortDirection
 import com.mosich.player.core.playback.AudioProcessingEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -31,6 +33,7 @@ private val Context.twedMusicDataStore by preferencesDataStore(name = "twedmusic
  * - The timestamp (epoch seconds) of the last MediaStore scan, used by the
  *   incremental scan mechanism.
  * - The playback audio-processing settings (tempo, pitch, vinyl mode, engine).
+ * - The tracks list sort selection (criterion and direction).
  *
  * Exposes reactive Flows for Compose and suspend setters. Blocking reads exist
  * only for Activity startup (attachBaseContext / onCreate), where the value is
@@ -107,6 +110,22 @@ class AppPreferences @Inject constructor(
             AudioProcessingEngine.fromStorageKey(prefs[KEY_PLAYBACK_ENGINE])
         }
 
+    /**
+     * Criterion the tracks list is ordered by (date added by default).
+     *
+     * Persisted so the chosen order survives process death and app restarts.
+     */
+    val tracksSortCriterion: Flow<SortCriterion> =
+        context.twedMusicDataStore.data.map { prefs ->
+            SortCriterion.fromStorageKey(prefs[KEY_TRACKS_SORT_CRITERION])
+        }
+
+    /** Direction of the tracks list order (descending by default). */
+    val tracksSortDirection: Flow<SortDirection> =
+        context.twedMusicDataStore.data.map { prefs ->
+            SortDirection.fromStorageKey(prefs[KEY_TRACKS_SORT_DIRECTION])
+        }
+
     suspend fun setSetupCompleted(completed: Boolean) {
         context.twedMusicDataStore.edit { prefs ->
             prefs[KEY_SETUP_COMPLETED] = completed
@@ -157,6 +176,20 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** Stores the criterion the tracks list is ordered by. */
+    suspend fun setTracksSortCriterion(criterion: SortCriterion) {
+        context.twedMusicDataStore.edit { prefs ->
+            prefs[KEY_TRACKS_SORT_CRITERION] = criterion.name
+        }
+    }
+
+    /** Stores the direction of the tracks list order. */
+    suspend fun setTracksSortDirection(direction: SortDirection) {
+        context.twedMusicDataStore.edit { prefs ->
+            prefs[KEY_TRACKS_SORT_DIRECTION] = direction.name
+        }
+    }
+
     // ===== Blocking reads, ONLY for Activity startup =====
 
     fun isSetupCompletedBlocking(): Boolean =
@@ -173,5 +206,7 @@ class AppPreferences @Inject constructor(
         private val KEY_PLAYBACK_PITCH_SEMITONES = doublePreferencesKey("playback_pitch_semitones")
         private val KEY_VINYL_MODE = booleanPreferencesKey("vinyl_mode")
         private val KEY_PLAYBACK_ENGINE = stringPreferencesKey("playback_engine")
+        private val KEY_TRACKS_SORT_CRITERION = stringPreferencesKey("tracks_sort_criterion")
+        private val KEY_TRACKS_SORT_DIRECTION = stringPreferencesKey("tracks_sort_direction")
     }
 }

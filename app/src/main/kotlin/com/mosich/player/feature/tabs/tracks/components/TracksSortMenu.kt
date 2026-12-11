@@ -50,21 +50,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
+import com.mosich.player.core.model.SortCriterion
+import com.mosich.player.core.model.SortDirection
 import com.mosich.player.feature.tabs.home.components.heroBlurEffect
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/**
- * Sort criteria available in the Tracks tab popover, declared in the order they are shown: from the
- * shortest label to the longest one.
- *
- * The values only describe the UI options for now; the ViewModel that will eventually consume the
- * selection is wired in a later phase.
- */
-enum class SortCriterion { YEAR, NAME, DURATION, ADDED, MODIFIED }
-
-/** Sort direction: ascending is the upward arrow, descending the downward one. */
-enum class SortDirection { ASCENDING, DESCENDING }
 
 /** Diameter of the circular sort button, in dp. */
 private val SortButtonSize = 36.dp
@@ -139,10 +129,15 @@ private const val RadioDotRatio = 10f / 24f
  * The nudge that places the button lives on the same box the menu anchors to, so moving the button
  * carries the popover with it and the gap between them holds without a second adjustment.
  *
- * **Phase status**: this is a visual shell. The criterion, direction and popover state live inside
- * the component itself and no callback leaves it, so the list does not reorder yet. A later phase
- * replaces these internal states with real callbacks to the ViewModel.
+ * **Stateless selection**: the criterion and the direction are owned by the ViewModel and arrive as
+ * parameters; every tap leaves through a callback. Only whether the popover is open stays here,
+ * because that is transient UI state. Selecting a criterion does not close the popover, so the
+ * direction can be flipped in the same visit.
  *
+ * @param selectedCriterion Criterion currently applied to the list.
+ * @param direction Direction currently applied to the list.
+ * @param onCriterionChange Invoked with the criterion the user tapped.
+ * @param onDirectionChange Invoked with the direction the user tapped.
  * @param modifier Optional Compose modifier. The caller decides where the button sits; the
  *   popover follows it.
  * @param fadeProgress How far the button has faded out, from 0 to 1, read at call time.
@@ -150,13 +145,15 @@ private const val RadioDotRatio = 10f / 24f
  */
 @Composable
 fun TracksSortMenu(
+    selectedCriterion: SortCriterion,
+    direction: SortDirection,
+    onCriterionChange: (SortCriterion) -> Unit,
+    onDirectionChange: (SortDirection) -> Unit,
     modifier: Modifier = Modifier,
     fadeProgress: () -> Float = { 0f },
     isHidden: Boolean = false
 ) {
     var isExpanded by remember { mutableStateOf(false) }
-    var selectedCriterion by remember { mutableStateOf(SortCriterion.ADDED) }
-    var direction by remember { mutableStateOf(SortDirection.DESCENDING) }
 
     val surfaceColor = MosichTheme.colors.surface
     val borderColor = MosichTheme.colors.border.deco.surface
@@ -218,7 +215,7 @@ fun TracksSortMenu(
         ) {
             SortPopoverHeader(
                 direction = direction,
-                onDirectionChange = { direction = it }
+                onDirectionChange = onDirectionChange
             )
 
             // Edge to edge: no horizontal padding, so the rule meets both sides of the popover.
@@ -228,31 +225,31 @@ fun TracksSortMenu(
                 text = stringResource(R.string.tracks_sort_criterion_year),
                 selected = selectedCriterion == SortCriterion.YEAR,
                 contentColor = popoverContentColor,
-                onClick = { selectedCriterion = SortCriterion.YEAR }
+                onClick = { onCriterionChange(SortCriterion.YEAR) }
             )
             SortCriterionRow(
                 text = stringResource(R.string.tracks_sort_criterion_name),
                 selected = selectedCriterion == SortCriterion.NAME,
                 contentColor = popoverContentColor,
-                onClick = { selectedCriterion = SortCriterion.NAME }
+                onClick = { onCriterionChange(SortCriterion.NAME) }
             )
             SortCriterionRow(
                 text = stringResource(R.string.tracks_sort_criterion_duration),
                 selected = selectedCriterion == SortCriterion.DURATION,
                 contentColor = popoverContentColor,
-                onClick = { selectedCriterion = SortCriterion.DURATION }
+                onClick = { onCriterionChange(SortCriterion.DURATION) }
             )
             SortCriterionRow(
                 text = stringResource(R.string.tracks_sort_criterion_added),
                 selected = selectedCriterion == SortCriterion.ADDED,
                 contentColor = popoverContentColor,
-                onClick = { selectedCriterion = SortCriterion.ADDED }
+                onClick = { onCriterionChange(SortCriterion.ADDED) }
             )
             SortCriterionRow(
                 text = stringResource(R.string.tracks_sort_criterion_modified),
                 selected = selectedCriterion == SortCriterion.MODIFIED,
                 contentColor = popoverContentColor,
-                onClick = { selectedCriterion = SortCriterion.MODIFIED }
+                onClick = { onCriterionChange(SortCriterion.MODIFIED) }
             )
 
             // Bottom breathing room: DropdownMenuItem already adds its own padding, so a tiny

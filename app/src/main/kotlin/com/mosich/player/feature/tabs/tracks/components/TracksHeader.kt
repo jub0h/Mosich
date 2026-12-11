@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.LocalAppFontFamily
 import com.mosich.player.core.designsystem.theme.MosichTheme
+import com.mosich.player.core.model.SortCriterion
+import com.mosich.player.core.model.SortDirection
 import com.mosich.player.feature.tabs.home.components.heroBlurEffect
 
 /**
@@ -125,7 +127,9 @@ private const val CountShrink = 0.12f
  *
  * **Sort button**: [TracksSortMenu] sits at the end of the title row. The button is part of the
  * header (not of the list) so it stays pinned where it is and the popover always opens from that
- * anchor. It paints the solid surface token, so nothing behind it shows through.
+ * anchor. It paints the solid surface token, so nothing behind it shows through. The selection it
+ * shows is owned by the ViewModel and only passes through this header on its way to the popover,
+ * together with the callbacks that report a change.
  *
  * **Insets**: the tab draws edge to edge, so this header takes the status bar inset itself. Its
  * title slot reproduces the Home brand header (24dp side padding, 14dp below the status bar, 40dp
@@ -136,6 +140,10 @@ private const val CountShrink = 0.12f
  * with the text instead of clipping it.
  *
  * @param trackCount Number of tracks in the library.
+ * @param selectedCriterion Criterion currently applied to the list.
+ * @param direction Direction currently applied to the list.
+ * @param onCriterionChange Invoked with the criterion the user tapped in the popover.
+ * @param onDirectionChange Invoked with the direction the user tapped in the popover.
  * @param modifier Optional Compose modifier. The caller measures this header to reserve its height
  *   as the top content padding of the list.
  * @param listScrollOffsetPx How far the first row has risen from its rest position, in pixels, read
@@ -144,6 +152,10 @@ private const val CountShrink = 0.12f
 @Composable
 fun TracksHeader(
     trackCount: Int,
+    selectedCriterion: SortCriterion,
+    direction: SortDirection,
+    onCriterionChange: (SortCriterion) -> Unit,
+    onDirectionChange: (SortDirection) -> Unit,
     modifier: Modifier = Modifier,
     listScrollOffsetPx: () -> Int = { 0 }
 ) {
@@ -245,6 +257,10 @@ fun TracksHeader(
             // The button is part of the header, not of the list, so it stays pinned here and the
             // popover always opens from this anchor.
             TracksSortMenu(
+                selectedCriterion = selectedCriterion,
+                direction = direction,
+                onCriterionChange = onCriterionChange,
+                onDirectionChange = onDirectionChange,
                 fadeProgress = { countFade.value },
                 isHidden = countHidden
             )
