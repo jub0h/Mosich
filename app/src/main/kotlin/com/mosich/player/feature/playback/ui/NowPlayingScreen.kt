@@ -44,44 +44,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.size.Size as CoilSize
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.playback.RepeatMode
 
 /** Horizontal margin of cover / texts (density-independent). */
 private val ContentHorizontalPadding = 28.dp
-
-/** Corner radius of the full-screen cover. */
-private val CoverCornerFull = 20.dp
-
-/** Thickness of the cover's Path+Stroke border. */
-private val CoverStrokeWidth = 1.5.dp
 
 /** Fixed block of seek + transport + secondary actions from the bottom. */
 private val ControlsBlockHeight = 250.dp
@@ -90,29 +75,18 @@ private val ControlsBlockHeight = 250.dp
  * Now Playing screen (expanded panel).
  *
  * Layout:
- * - Flexible top zone: handle + large cover + title/artist.
- * - Fixed bottom zone [ControlsBlockHeight] from the inner bottom:
- *   seekbar, transport (shuffle/prev/play/next/repeat) and actions row
- *   (edit / lyrics / favorite / queue / more).
- * This way the transport does not shift down when the title or artist
- * take 2 lines.
+ * - Flexible top zone: handle + cover slot + title/artist.
+ * - Fixed bottom zone [ControlsBlockHeight] from the inner bottom: seekbar, transport
+ *   (shuffle/prev/play/next/repeat) and the secondary actions row.
+ * This way the transport does not shift down when the title or artist take 2 lines.
  *
- * This component no longer owns gestures or the cover art itself. The cover art is rendered by
- * a shared layer in [MainScreen] to enable the interactive transition from the mini player.
- * This component exposes its contents for layout but does not capture taps or drags; those are
- * handled by the parent.
+ * The cover art is drawn by the shared layer in MainScreen, so the top zone only reserves its
+ * space. The top zone is extracted into [NowPlayingTopZone] so [NowPlayingCoverSlotProbe] can
+ * reproduce exactly the same geometry at full height while the panel is still collapsed.
  *
  * @param state Current playback state.
- * @param onPlayPause Called when the play/pause button is tapped.
- * @param onSkipPrevious Called when the skip previous button is tapped.
- * @param onSkipNext Called when the skip next button is tapped.
- * @param onSeek Called when the user finishes scrubbing the seekbar.
- * @param onToggleShuffle Called when the shuffle button is tapped.
- * @param onCycleRepeat Called when the repeat button is tapped.
- * @param onSkipToQueueIndex Called when a queue entry is tapped.
- * @param expandedPhase Animation phase from 0f (fully hidden) to 1f (fully visible). Drives the
- *   horizontal offset and opacity of the Now Playing content.
- * @param enableBackHandler Whether the back button should close the Now Playing screen.
+ * @param expandedPhase Animation phase from 0f (fully hidden) to 1f (fully visible).
+ * @param enableBackHandler Whether the back button should close Now Playing.
  * @param onClose Called when the back button is pressed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,9 +108,9 @@ fun NowPlayingScreen(
     BackHandler(enabled = enableBackHandler, onBack = onClose)
 
     val titleColor = MosichTheme.colors.text.primary
-    val subtitleColor = MosichTheme.colors.text.secondary
     val metaColor = MosichTheme.colors.text.tertiary
     val accentColor = MosichTheme.colors.control.fill
+    val subtitleColor = MosichTheme.colors.text.secondary
     val density = LocalDensity.current
 
     var scrubbing by remember { mutableStateOf(false) }
@@ -155,114 +129,12 @@ fun NowPlayingScreen(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        // ——— Top zone (flexible): handle + cover placeholder + texts ———
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = ContentHorizontalPadding)
-                .padding(bottom = ControlsBlockHeight)
-                .graphicsLayer {
-                    alpha = expandedPhase
-                    translationX = horizontalOffset
-                },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 8.dp, bottom = 25.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MosichTheme.colors.border.deco.surface)
-            )
-
-            // Cover placeholder: the actual cover is rendered by the shared layer.
-            // This box reserves the space for the full-screen cover.
-            Box(
-                modifier = Modifier
-                    .weight(1f, fill = true)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                val coverShape = RoundedCornerShape(CoverCornerFull)
-                val strokeWidthPx = with(density) { CoverStrokeWidth.toPx() }
-                val cornerRadiusPx = with(density) { CoverCornerFull.toPx() }
-                val borderColor = titleColor.copy(alpha = 0.35f)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(coverShape)
-                        .background(MosichTheme.colors.e1)
-                        .drawBehind {
-                            val inset = strokeWidthPx / 2f
-                            val path = Path().apply {
-                                addRoundRect(
-                                    RoundRect(
-                                        left = inset,
-                                        right = size.width - inset,
-                                        top = inset,
-                                        bottom = size.height - inset,
-                                        cornerRadius = CornerRadius(cornerRadiusPx - inset)
-                                    )
-                                )
-                            }
-                            drawPath(
-                                path = path,
-                                color = borderColor,
-                                style = Stroke(
-                                    width = strokeWidthPx,
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round
-                                )
-                            )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_music_note_filled),
-                        contentDescription = null,
-                        tint = MosichTheme.colors.icon.deco.e1,
-                        modifier = Modifier.fillMaxWidth(0.28f)
-                    )
-                }
-            }
-
-            // Title / artist: minimum height of 2 lines → does not push the bottom block
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .padding(top = 16.dp, bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = state.title.ifBlank { "—" },
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = titleColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = state.artist.ifBlank { "—" },
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = subtitleColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
+        NowPlayingTopZone(
+            title = state.title,
+            artist = state.artist,
+            expandedPhase = expandedPhase,
+            onCoverSlotBounds = null
+        )
 
         // ——— Fixed block from the inner bottom (250.dp) ———
         Column(
@@ -452,6 +324,154 @@ fun NowPlayingScreen(
         ) {
             AudioProcessingSheet()
         }
+    }
+}
+
+/**
+ * Flexible top zone of Now Playing: handle, cover slot and track information.
+ *
+ * Shared by [NowPlayingScreen] and [NowPlayingCoverSlotProbe] so the measured destination of the
+ * shared cover can never drift from the layout the screen actually uses. The cover slot draws
+ * nothing: the shared layer in MainScreen owns the visual. Its size, weight and alignment are
+ * unchanged so the geometry stays exactly as before.
+ *
+ * @param onCoverSlotBounds When non-null, reports the cover slot bounds in root coordinates.
+ */
+@Composable
+private fun NowPlayingTopZone(
+    title: String,
+    artist: String,
+    expandedPhase: Float,
+    onCoverSlotBounds: ((Rect) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val titleColor = MosichTheme.colors.text.primary
+    val subtitleColor = MosichTheme.colors.text.secondary
+    val density = LocalDensity.current
+    val horizontalOffset = with(density) { ((1f - expandedPhase) * 40f).dp.toPx() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = ContentHorizontalPadding)
+            .padding(bottom = ControlsBlockHeight)
+            .graphicsLayer {
+                alpha = expandedPhase
+                translationX = horizontalOffset
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp, bottom = 25.dp)
+                .size(width = 36.dp, height = 4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MosichTheme.colors.border.deco.surface)
+        )
+
+        // Cover slot: geometry only. Background, border and icon belong to the shared cover
+        // layer; keeping a second copy here produced a visible duplicate behind the shared one.
+        Box(
+            modifier = Modifier
+                .weight(1f, fill = true)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .then(
+                        if (onCoverSlotBounds != null) {
+                            Modifier.onGloballyPositioned { coordinates ->
+                                val origin = coordinates.positionInRoot()
+                                onCoverSlotBounds(
+                                    Rect(
+                                        left = origin.x,
+                                        top = origin.y,
+                                        right = origin.x + coordinates.size.width,
+                                        bottom = origin.y + coordinates.size.height
+                                    )
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+            )
+        }
+
+        // Title / artist: minimum height of 2 lines → does not push the bottom block
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(top = 16.dp, bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title.ifBlank { "—" },
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = artist.ifBlank { "—" },
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = subtitleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/**
+ * Invisible, non-interactive copy of the Now Playing top zone laid out at full window height.
+ *
+ * The real screen lives inside the panel while it grows, so its flexible zone is compressed and
+ * the cover slot only reaches its final geometry once the panel is fully expanded. This probe
+ * reproduces the same layout at full height from the moment a track exists, which lets MainScreen
+ * know the exact destination of the shared cover before the transition starts and avoids any
+ * correction mid-animation.
+ *
+ * It draws nothing, exposes no semantics and has no pointer input, so it cannot duplicate the
+ * cover visually, be read by accessibility services or steal touches. Only the title and artist
+ * are read, so playback position ticks do not recompose it.
+ */
+@Composable
+fun NowPlayingCoverSlotProbe(
+    title: String,
+    artist: String,
+    onCoverSlotBounds: (Rect) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .graphicsLayer { alpha = 0f }
+            .clearAndSetSemantics {}
+    ) {
+        NowPlayingTopZone(
+            title = title,
+            artist = artist,
+            expandedPhase = 1f,
+            onCoverSlotBounds = onCoverSlotBounds
+        )
     }
 }
 

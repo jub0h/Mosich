@@ -2,7 +2,6 @@ package com.mosich.player.feature.main
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -38,12 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -51,7 +55,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.graphics.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -61,6 +64,7 @@ import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.main.components.BottomNavigationPanel
 import com.mosich.player.feature.playback.ui.MiniPlayer
+import com.mosich.player.feature.playback.ui.NowPlayingCoverSlotProbe
 import com.mosich.player.feature.playback.ui.NowPlayingScreen
 import com.mosich.player.feature.playback.ui.PlayerViewModel
 import com.mosich.player.feature.playback.ui.rememberNowPlayingTransitionController
@@ -70,7 +74,6 @@ import com.mosich.player.feature.tabs.artists.ArtistsScreen
 import com.mosich.player.feature.tabs.home.HomeScreen
 import com.mosich.player.feature.tabs.playlist.PlaylistScreen
 import com.mosich.player.feature.tabs.tracks.TracksScreen
-import java.io.File
 
 private val BottomPanelTopCorner = 25.dp
 private val BottomPanelTopBorder = 1.dp
@@ -96,28 +99,35 @@ private val CoverPaddingExpanded = 28.dp
 /** Height of the handle area above the expanded cover (8dp top + 4dp handle + 25dp bottom). */
 private val HandleAreaHeight = 37.dp
 
+/** Thickness of the cover border, matching the original Now Playing decoration. */
+private val CoverStrokeWidth = 1.5.dp
+
+/** Opacity of the cover border at the expanded end, matching the original decoration. */
+private const val CoverBorderAlpha = 0.35f
+
 /**
  * Main screen of Mosich.
  *
- * The unified bottom panel **stretches** up to Now Playing:
- * - Same Surface: height, corners and color are driven by the transition controller's progress.
- * - Mini + nav fade out; Now Playing content appears.
- * - It's not a separate overlay: it's the panel that grows.
- * - A shared cover art layer interpolates between the compact and expanded positions, ensuring
- *   a continuous visual transition without crossfading between two separate images.
+ * The unified bottom panel stretches up to Now Playing, driven by a single master progress:
+ * height, corners, colour, the shared cover and both content layers all derive from it.
+ *
+ * **Shared cover**: one visual layer interpolates between the compact slot and the expanded slot.
+ * Both rects are measured from the real layouts, so the cover lands exactly where Now Playing
+ * reserves its space instead of on a hardcoded guess. The expanded slot is measured by
+ * [NowPlayingCoverSlotProbe] at full window height, which makes the destination available before
+ * the transition starts and removes any mid-flight correction. The compact slot is only sampled
+ * at rest, because the mini player translates its content while fading out.
+ *
+ * **Image loading**: the Coil request is sized once to the largest side the cover will ever reach
+ * and remembered, so the animation never issues a new request per frame.
  *
  * **Gestures**: a single centralized gesture system on the Surface handles taps and vertical
- * drags. Buttons inside MiniPlayer and NowPlayingScreen consume their own tap events, so they
- * do not trigger the expand/collapse transition.
+ * drags. Buttons inside MiniPlayer and NowPlayingScreen consume their own tap events.
  *
  * **Insets**: the shell draws edge to edge and does not inset itself. Each piece takes what it
  * needs, so Home can run its hero under the status bar and Tracks can put its pinned title at the
  * same height, while the remaining tabs, the search overlay and Now Playing keep their content
- * below it. Now Playing applies its own status and navigation bar insets, so the expanded panel
- * covers the whole window without pushing its content up.
- *
- * **Top bar**: removed by the redesign. Home carries its own brand header and Tracks its own pinned
- * header; the remaining tabs show their title inside their own scroll.
+ * below it.
  */
 @Composable
 fun MainScreen(
@@ -134,7 +144,9 @@ fun MainScreen(
     val panelBorderColor = MosichTheme.colors.border.deco.surface
     val surfaceVariant = MosichTheme.colors.surface
     val backgroundColor = MosichTheme.colors.bg
+    val coverBorderColor = MosichTheme.colors.text.primary
     val density = LocalDensity.current
+    val context = LocalContext.current
 
     // Collapse the panel when the player is no longer visible (e.g., after dismissAndStop).
     LaunchedEffect(playerState.isVisible) {
@@ -157,6 +169,15 @@ fun MainScreen(
         val screenWidth = maxWidth
         val screenHeight = maxHeight
         val statusBarsTop = WindowInsets.statusBars.getTop(density)
+
+        // Measured cover slots, in root pixels. Invalidated when the window size changes so a
+        // rotation or a resize never reuses stale geometry.
+        var compactCoverRect by remember(screenWidth, screenHeight) {
+            mutableStateOf<Rect?>(null)
+        }
+        var expandedCoverRect by remember(screenWidth, screenHeight) {
+            mutableStateOf<Rect?>(null)
+        }
 
         // Derive panel properties from the master progress.
         val progress = controller.progress
@@ -202,6 +223,18 @@ fun MainScreen(
                     }
                 }
             }
+        }
+
+        // Geometry probe for the expanded cover slot. Invisible, silent and non-interactive; it
+        // exists so the destination is measured before the first expansion instead of being
+        // guessed and corrected mid-animation.
+        if (playerState.isVisible) {
+            NowPlayingCoverSlotProbe(
+                title = playerState.title,
+                artist = playerState.artist,
+                onCoverSlotBounds = { bounds -> expandedCoverRect = bounds },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         // Single panel that stretches, driven by the transition controller.
@@ -306,7 +339,15 @@ fun MainScreen(
                                 onPlayPause = playerViewModel::togglePlayPause,
                                 onSkipPrevious = playerViewModel::skipToPrevious,
                                 onSkipNext = playerViewModel::skipToNext,
-                                compactPhase = controller.compactPhase
+                                compactPhase = controller.compactPhase,
+                                onCoverSlotBounds = { bounds ->
+                                    // Only sample at rest: the slot is translated down while the
+                                    // compact content fades out, and positionInRoot includes that
+                                    // translation, which would drag the cover's origin mid-flight.
+                                    if (controller.progress == 0f) {
+                                        compactCoverRect = bounds
+                                    }
+                                }
                             )
                         }
                         BottomNavigationPanel(
@@ -338,32 +379,104 @@ fun MainScreen(
             }
         }
 
-        // Shared cover art layer: a single visual representation that interpolates between
-        // the compact (mini player) and expanded (Now Playing) positions. This ensures a
-        // continuous transition without crossfading between two separate images.
+        // Shared cover art layer: a single visual representation that interpolates between the
+        // compact and expanded slots. Both ends come from measured geometry; the computed rects
+        // below are only a first-frame fallback until the layout reports its real bounds.
         if (playerState.isVisible) {
-            // Compact rect: 52x52dp at the mini player's cover position.
-            val compactLeft = CoverLeftEdgeCompact
-            val compactTop = screenHeight - collapsedHeight + CoverTopCompact
-            val compactSize = CoverSizeCompact
+            val fallbackCompactLeft = with(density) { CoverLeftEdgeCompact.toPx() }
+            val fallbackCompactTop = with(density) {
+                (screenHeight - collapsedHeight + CoverTopCompact).toPx()
+            }
+            val fallbackCompactSide = with(density) { CoverSizeCompact.toPx() }
+            val fallbackCompact = Rect(
+                left = fallbackCompactLeft,
+                top = fallbackCompactTop,
+                right = fallbackCompactLeft + fallbackCompactSide,
+                bottom = fallbackCompactTop + fallbackCompactSide
+            )
 
-            // Expanded rect: full-width square in the Now Playing top zone.
-            val expandedLeft = CoverPaddingExpanded
-            val expandedTop = with(density) { statusBarsTop.toDp() } + HandleAreaHeight
-            val expandedSize = screenWidth - (CoverPaddingExpanded * 2)
+            val fallbackExpandedLeft = with(density) { CoverPaddingExpanded.toPx() }
+            val fallbackExpandedTop = statusBarsTop + with(density) { HandleAreaHeight.toPx() }
+            val fallbackExpandedSide = with(density) {
+                (screenWidth - CoverPaddingExpanded * 2).toPx()
+            }
+            val fallbackExpanded = Rect(
+                left = fallbackExpandedLeft,
+                top = fallbackExpandedTop,
+                right = fallbackExpandedLeft + fallbackExpandedSide,
+                bottom = fallbackExpandedTop + fallbackExpandedSide
+            )
 
-            // Interpolate based on cover phase.
-            val coverLeft = lerp(compactLeft, expandedLeft, controller.coverPhase)
-            val coverTop = lerp(compactTop, expandedTop, controller.coverPhase)
-            val coverSize = lerp(compactSize, expandedSize, controller.coverPhase)
-            val coverCorner = lerp(CoverCornerCompact, CoverCornerExpanded, controller.coverPhase)
+            val compact = compactCoverRect ?: fallbackCompact
+            val expanded = expandedCoverRect ?: fallbackExpanded
+            val coverPhase = controller.coverPhase
+
+            val coverLeftPx = androidx.compose.ui.util.lerp(compact.left, expanded.left, coverPhase)
+            val coverTopPx = androidx.compose.ui.util.lerp(compact.top, expanded.top, coverPhase)
+            val coverSidePx = androidx.compose.ui.util.lerp(
+                compact.width,
+                expanded.width,
+                coverPhase
+            )
+            val coverSide = with(density) { coverSidePx.toDp() }
+            val coverCorner = lerp(CoverCornerCompact, CoverCornerExpanded, coverPhase)
+
+            // One request for the whole transition, sized to the largest side the cover reaches.
+            // Rebuilding it with the animated size would change Coil's cache key on every frame
+            // and re-decode the same file dozens of times, which is what caused the flicker.
+            val coverRequestPx = with(density) {
+                (screenWidth - CoverPaddingExpanded * 2).roundToPx()
+            }
+            val coverFile = playerState.coverFile
+            val coverRequest = remember(coverFile, coverRequestPx) {
+                coverFile?.let {
+                    ImageRequest.Builder(context)
+                        .data(it)
+                        .size(CoilSize(coverRequestPx, coverRequestPx))
+                        .build()
+                }
+            }
 
             Box(
                 modifier = Modifier
-                    .padding(start = coverLeft, top = coverTop)
-                    .size(coverSize)
+                    .offset(
+                        x = with(density) { coverLeftPx.toDp() },
+                        y = with(density) { coverTopPx.toDp() }
+                    )
+                    .size(coverSide)
                     .clip(RoundedCornerShape(coverCorner))
-                    .background(MosichTheme.colors.e1),
+                    .background(MosichTheme.colors.e1)
+                    .drawBehind {
+                        // Same decoration the Now Playing placeholder used to draw, faded in with
+                        // the cover phase so the expanded end looks exactly as before. Drawn
+                        // behind the content, matching the original ordering.
+                        val borderAlpha = CoverBorderAlpha * coverPhase
+                        if (borderAlpha > 0f) {
+                            val stroke = CoverStrokeWidth.toPx()
+                            val inset = stroke / 2f
+                            val radius = (coverCorner.toPx() - inset).coerceAtLeast(0f)
+                            val path = Path().apply {
+                                addRoundRect(
+                                    RoundRect(
+                                        left = inset,
+                                        top = inset,
+                                        right = size.width - inset,
+                                        bottom = size.height - inset,
+                                        cornerRadius = CornerRadius(radius, radius)
+                                    )
+                                )
+                            }
+                            drawPath(
+                                path = path,
+                                color = coverBorderColor.copy(alpha = borderAlpha),
+                                style = Stroke(
+                                    width = stroke,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 // Placeholder icon (always drawn underneath)
@@ -373,19 +486,12 @@ fun MainScreen(
                     tint = MosichTheme.colors.icon.deco.e1,
                     modifier = Modifier.fillMaxSize(0.28f)
                 )
-                // Cover image
-                if (playerState.coverFile != null) {
-                    val coverSizePx = with(density) { coverSize.roundToPx() }
+                if (coverRequest != null) {
                     AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(playerState.coverFile)
-                            .size(CoilSize(coverSizePx, coverSizePx))
-                            .build(),
+                        model = coverRequest,
                         contentDescription = playerState.title,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(coverCorner))
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }

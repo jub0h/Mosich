@@ -14,28 +14,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.size.Size as CoilSize
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
 
@@ -44,9 +40,6 @@ private val MiniPlayerHeight = 72.dp
 
 /** Cover art size (square, matches TrackRow). */
 private val CoverSize = 52.dp
-
-/** Corner radius of the cover art. */
-private val CoverCorner = 8.dp
 
 /** Cover art to left screen edge (same margin as TrackRow). */
 private val CoverLeftEdge = 24.dp
@@ -60,9 +53,6 @@ private val CoverToTextSpacing = 16.dp
 /** Title to artist vertical separation. */
 private val TitleToArtistSpacing = 4.dp
 
-/** Placeholder icon size inside the cover. */
-private val PlaceholderIconSize = 26.dp
-
 /**
  * Height of the progress bar drawn at the bottom edge of the mini player.
  * 3dp tall, fully rounded ends (CircleShape).
@@ -73,32 +63,27 @@ private val ProgressBarHeight = 3.dp
  * Mini player inside the unified panel.
  *
  * Renders a 72dp tall full-width row (edge to edge) with:
- * - **Cover art** (left, 52×52dp, 8dp corners): vertically centered
- *   with 10dp breathing room top/bottom. Falls back to a placeholder
- *   with `e1` background and music note icon when there is no cover.
- * - **Texts** (center): title (16sp) and artist (13sp) stacked with
- *   4dp separation. Both truncate with ellipsis if they exceed the
- *   available width. Blank tags fall back to the localized
- *   "Unknown Title" / "Unknown Artist" strings.
- * - **Transport buttons** (right): skip previous, play/pause, skip
- *   next. Each is a 44×72dp touch area (full container height) with
- *   the glyph vertically centered.
- * - **Progress bar** (bottom, edge-to-edge): a 3dp tall capsule
- *   composed of a track (inactive nav icon color, full width) and a
- *   foreground fill (control.fill, proportional to the playback
- *   progress). Both use CircleShape for fully rounded ends.
+ * - **Cover slot** (left, 52x52dp): reserves the space only. The cover art itself is drawn by the
+ *   shared layer in MainScreen so it can travel continuously to Now Playing. Drawing a placeholder
+ *   here would duplicate that shared layer, so this slot is intentionally empty.
+ * - **Texts** (center): title (16sp) and artist (13sp) stacked with 4dp separation. Both truncate
+ *   with ellipsis. Blank tags fall back to the localized unknown title/artist strings.
+ * - **Transport buttons** (right): skip previous, play/pause, skip next. Each is a 44dp square
+ *   touch area with the glyph centered.
+ * - **Progress bar** (bottom, edge-to-edge): a 3dp capsule with a track and a proportional fill.
  *
- * This component no longer owns gestures or the cover art itself. The cover art is rendered by
- * a shared layer in [MainScreen] to enable the interactive transition to Now Playing. This
- * component exposes its contents for layout but does not capture taps or drags; those are
- * handled by the parent.
+ * This component owns no gestures: taps and drags are handled by the parent.
  *
  * @param state Current playback state.
  * @param onPlayPause Called when the play/pause button is tapped.
  * @param onSkipPrevious Called when the skip previous button is tapped.
  * @param onSkipNext Called when the skip next button is tapped.
  * @param compactPhase Animation phase from 0f (fully visible) to 1f (fully hidden). Drives the
- *   vertical offset and opacity of the mini player content.
+ *   vertical offset and opacity of the mini player content, progress bar included.
+ * @param onCoverSlotBounds Reports the cover slot bounds in root coordinates. The caller must only
+ *   accept this while the transition is at rest, because the slot is translated by [compactPhase]
+ *   during the animation and that translation is included in the reported position.
+ * @param modifier Optional Compose modifier.
  */
 @Composable
 fun MiniPlayer(
@@ -107,6 +92,7 @@ fun MiniPlayer(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     compactPhase: Float,
+    onCoverSlotBounds: (Rect) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val titleColor = MosichTheme.colors.text.primary
@@ -144,8 +130,9 @@ fun MiniPlayer(
                 },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Cover placeholder: the actual cover is rendered by the shared layer.
-            // This box reserves the space and shows the placeholder when no cover exists.
+            // Cover slot: space only, no drawing. The shared cover layer in MainScreen owns the
+            // visual, so painting a background or an icon here would show a second placeholder
+            // sitting still while the shared one travels away.
             Box(
                 modifier = Modifier
                     .padding(
@@ -154,21 +141,20 @@ fun MiniPlayer(
                         bottom = CoverVerticalPadding
                     )
                     .size(CoverSize)
-                    .clip(RoundedCornerShape(CoverCorner))
-                    .background(MosichTheme.colors.e1),
-                contentAlignment = Alignment.Center
-            ) {
-                // Placeholder icon (always drawn underneath)
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_music_note_filled),
-                    contentDescription = null,
-                    tint = MosichTheme.colors.icon.deco.e1,
-                    modifier = Modifier.size(PlaceholderIconSize)
-                )
-            }
+                    .onGloballyPositioned { coordinates ->
+                        val origin = coordinates.positionInRoot()
+                        onCoverSlotBounds(
+                            Rect(
+                                left = origin.x,
+                                top = origin.y,
+                                right = origin.x + coordinates.size.width,
+                                bottom = origin.y + coordinates.size.height
+                            )
+                        )
+                    }
+            )
 
-            // Text block: title + artist, vertically centered within
-            // the cover's 52dp band.
+            // Text block: title + artist, vertically centered within the cover's 52dp band.
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -222,19 +208,20 @@ fun MiniPlayer(
         }
 
         // Progress bar (bottom, edge-to-edge, strictly visual).
-        // Placed outside the Row so it does not inherit its end padding.
-        // The parent Box has no horizontal padding of its own, so this
-        // truly spans the full screen width.
+        //
+        // The layer must wrap the clip and the background, not follow them: a modifier placed
+        // before graphicsLayer draws outside the layer, so its alpha would never be applied and
+        // the track would stay opaque for the whole transition while only the fill faded.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ProgressBarHeight)
                 .align(Alignment.BottomCenter)
-                .clip(CircleShape)
-                .background(progressTrackColor)
                 .graphicsLayer {
                     alpha = 1f - compactPhase
                 }
+                .clip(CircleShape)
+                .background(progressTrackColor)
         ) {
             Box(
                 modifier = Modifier
@@ -248,8 +235,7 @@ fun MiniPlayer(
 }
 
 /**
- * Transport button: 44×72dp touch area (full container height) with
- * the glyph vertically centered. No Material ripple.
+ * Transport button: 44dp square touch area with the glyph centered. No Material ripple.
  */
 @Composable
 private fun MiniPlayerIconButton(
