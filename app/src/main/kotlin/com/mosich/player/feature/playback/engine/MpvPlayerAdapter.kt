@@ -54,6 +54,16 @@ import org.json.JSONArray
  *   a rebuild never starts playback while the engine is idle: preparing the queue
  *   must not open a track the user did not select.
  *
+ * ## Live queue reorder
+ * When the Tracks tab changes sort criterion or direction, the service emits the
+ * same items in a different order. [applyLibraryUpdate] detects that case (same
+ * media ids, different order, active queue is [QUEUE_TRACKS_BY_DATE]) and runs
+ * [applyQueueReorder] instead of a full rebuild: it issues one `playlist-move`
+ * per displaced entry, so the file that is currently playing never stops and
+ * never reloads. A short [isReorderingQueue] window filters the spurious
+ * `playlist-pos` events that those moves produce, so the player listener does
+ * not interpret them as track transitions.
+ *
  * ## Audio processing (tempo / pitch / vinyl mode / engine)
  * [setAudioProcessing] is the single entry point and [applyAudioProcessing] the
  * single place that maps settings onto mpv. The rest of the adapter never talks
@@ -145,6 +155,14 @@ class MpvPlayerAdapter(
     private var ducked: Boolean = false
     private var released: Boolean = false
     private var mpvReady: Boolean = false
+
+    /**
+     * True while a live queue reorder is in flight and for a short window
+     * afterwards. `playlist-pos` events that arrive during this window are
+     * artifacts of the `playlist-move` commands, not real track changes, and
+     * the observer skips them.
+     */
+    private var isReorderingQueue: Boolean = false
 
     /** Requested tempo factor, already clamped to the supported range. */
     private var tempo: Double = 1.0
@@ -245,8 +263,8 @@ class MpvPlayerAdapter(
         // Never scan the media directory for companion files. By default mpv
         // enumerates the whole folder of every file it opens looking for
         // external subtitles / audio / cover art. On Android that directory
-        // goes through the FUSE layer, and the first (cold) enumeration of the
-        // music folder dominated the time between opening a file and hearing
+        // goes through the FUSE layer, and the first (cold) enumeration of
+        // the music folder dominated the time between opening a file and hearing
         // it. mpv gates the whole scan behind this option: loadfile.c returns
         // before calling find_external_files() when it is disabled.
         // Mosich is audio-only (video=no, audio-display=no) and never adds
@@ -582,6 +600,11 @@ class MpvPlayerAdapter(
      * Replaces or merges the library playlist idempotently without interrupting
      * the currently playing track, and preserves it if the library temporarily
      * drops it.
+     *
+     * When the incoming list has the same media ids as the active queue in a
+     * different order (and the active queue is [QUEUE_TRACKS_BY_DATE]), the
+     * change is applied as a live reorder via [applyQueueReorder] instead of a
+     * full rebuild, so the current track never stops and never reloads.
      */
     fun updateLibraryPlaylist(newPlaylist: List<MediaItem>) {
         handler.post {
@@ -649,6 +672,20 @@ class MpvPlayerAdapter(
         val currentId = currentItem?.mediaId
         val previousPaths = currentPlaylist.loadablePaths()
 
+        // Live reorder path: the tracks queue already contains the same media
+        // ids in a different order. Move them in place so the playing file is
+        // never stopped and never reloaded, and so the spurious playlist-pos
+        // events that the moves produce never reach the track-change logic.
+        if (currentQueueId == QUEUE_TRACKS_BY_DATE &&
+            currentPlaylist.isNotEmpty() &&
+            currentPlaylist.size == library.size &&
+            currentPlaylist.map { it.mediaId }.toSet() == library.map { it.mediaId }.toSet() &&
+            currentPlaylist.map { it.mediaId } != library.map { it.mediaId }
+        ) {
+            applyQueueReorder(library)
+            return
+        }
+
         var target: List<MediaItem> = if (currentQueueId == QUEUE_LIBRARY) {
             library
         } else {
@@ -679,6 +716,59 @@ class MpvPlayerAdapter(
             reloadMpvPlaylist(preservePosition = sameTrack)
         }
         publishPositionImmediately("library_update")
+    }
+
+    /**
+     * Reorders the mpv internal playlist in place so the file that is currently
+     * playing never stops and never reloads. Used when the tracks list is
+     * reordered by criterion / direction while music is playing.
+     *
+     * Algorithm: walk the new order from left to right, and for each position
+     * whose entry does not already carry the right media id, locate it in the
+     * simulated playlist and issue a `playlist-move`. Because the walk is left
+     * to right and the prefix is correct at every step, the source index is
+     * always greater than the destination, so the moved entry ends up at the
+     * destination as the input.rst wording promises for that case.
+     *
+     * The [isReorderingQueue] flag is raised before the first command and
+     * cleared [REORDER_GUARD_WINDOW_MS] after the last one, so every
+     * `playlist-pos` event produced by the moves is filtered out by the
+     * observer and never reaches the track-change branch.
+     */
+    private fun applyQueueReorder(newOrder: List<MediaItem>) {
+        val playingId = currentPlaylist.getOrNull(currentIndex)?.mediaId
+
+        isReorderingQueue = true
+        try {
+            val simIds = currentPlaylist.map { it.mediaId }.toMutableList()
+            val newIds = newOrder.map { it.mediaId }
+            for (targetPos in newIds.indices) {
+                val targetId = newIds[targetPos]
+                val currentPos = simIds.indexOf(targetId)
+                if (currentPos <= targetPos) continue
+
+                // playlist-move src dst: moves the entry at src so that it
+                // takes the place of the entry currently at dst. With
+                // currentPos > targetPos guaranteed by the walk, the moved
+                // entry ends up at targetPos.
+                MPVLib.command(arrayOf("playlist-move", currentPos.toString(), targetPos.toString()))
+                simIds.removeAt(currentPos)
+                simIds.add(targetPos, targetId)
+            }
+        } finally {
+            // The guard outlives the commands by a short window so any events
+            // that the native side posted asynchronously still land while it
+            // is active.
+            handler.postDelayed({ isReorderingQueue = false }, REORDER_GUARD_WINDOW_MS)
+        }
+
+        currentPlaylist = newOrder
+        currentIndex = playingId
+            ?.let { id -> newOrder.indexOfFirst { it.mediaId == id } }
+            ?.coerceAtLeast(0)
+            ?: currentIndex
+
+        publishPositionImmediately("queue_reorder")
     }
 
     // =========================================================================
@@ -1061,6 +1151,11 @@ class MpvPlayerAdapter(
         when (property) {
             "playlist-pos" -> {
                 val newIndex = value.toInt()
+                // During a live queue reorder the playlist-pos events only
+                // reflect the moved index of the current file. They are not a
+                // real track change: do not reset the position or report a
+                // track end.
+                if (isReorderingQueue) return
                 if (newIndex in currentPlaylist.indices && newIndex != currentIndex) {
                     // Publish the final position of the previous track so
                     // Media3 classifies the transition as AUTO and the
@@ -1204,7 +1299,7 @@ class MpvPlayerAdapter(
         /** Identifier for the global library queue. */
         const val QUEUE_LIBRARY = "library"
 
-        /** TracksScreen queue ordered by date-added descending. */
+        /** TracksScreen queue ordered by the active sort criterion and direction. */
         const val QUEUE_TRACKS_BY_DATE = "tracksByDate"
 
         /** Search results queue. */
@@ -1247,5 +1342,14 @@ class MpvPlayerAdapter(
          * target `af-command` and to recognise our entry in the `af` node.
          */
         private const val RUBBERBAND_LABEL = "mossic_rb"
+
+        /**
+         * Window (ms) during which `playlist-pos` events are ignored after a
+         * live queue reorder. Long enough for every event the native side
+         * posts asynchronously in response to the `playlist-move` commands to
+         * land while the guard is still active; short enough that a real track
+         * change right after a reorder is not missed.
+         */
+        private const val REORDER_GUARD_WINDOW_MS = 500L
     }
 }

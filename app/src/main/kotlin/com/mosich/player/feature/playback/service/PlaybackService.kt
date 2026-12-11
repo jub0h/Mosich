@@ -18,6 +18,7 @@ import com.mosich.player.core.data.repository.AudioRepository
 import com.mosich.player.core.data.repository.CoverRepository
 import com.mosich.player.core.data.repository.PlaybackHistoryRepository
 import com.mosich.player.core.datastore.AppPreferences
+import com.mosich.player.core.model.sortSongs
 import com.mosich.player.core.playback.AudioProcessingEngine
 import com.mosich.player.core.playback.AudioProcessingStatus
 import com.mosich.player.feature.main.MainActivity
@@ -53,9 +54,12 @@ import kotlinx.coroutines.withContext
  * - Decide whether the service survives `onTaskRemoved`: if the user
  *   closes the app while music is playing, playback continues; if
  *   paused, the service stops.
- * - **Reactive playlist sync**: subscribes to the AudioRepository Flow
- *   and updates the queue when data changes, without interrupting
- *   playback.
+ * - **Reactive playlist sync**: subscribes to the library combined with
+ *   the tracks sort criterion / direction / language and pushes the
+ *   ordered list to the adapter. When the active queue is the tracks
+ *   queue and only the order changed, the adapter reorders the mpv
+ *   playlist in place so the current track keeps playing without
+ *   reloading.
  * - **Audio-processing sync**: subscribes to the tempo / pitch / vinyl-mode /
  *   engine preferences and pushes them to the adapter. The UI writes those
  *   preferences instead of talking to the player, so the settings also reach
@@ -504,20 +508,25 @@ class PlaybackService : MediaLibraryService() {
     // =========================================================================
 
     /**
-     * Subscribes to the AudioRepository songs Flow and updates the
-     * adapter's playlist every time the library changes.
+     * Subscribes to the library combined with the active sort criterion,
+     * direction and language and pushes the ordered list to the adapter
+     * every time any of them changes.
      *
      * The adapter ([MpvPlayerAdapter]) internally handles:
+     * - Live reorder when the active queue is QUEUE_TRACKS_BY_DATE and the
+     *   library has the same media ids in a different order: the mpv
+     *   playlist is rearranged in place so the current track never stops
+     *   and never reloads.
      * - Completely replacing the playlist if the current queueId is
      *   QUEUE_LIBRARY (global library queue).
-     * - Reactive merge if the queueId is custom (e.g. QUEUE_TRACKS_BY_DATE):
-     *   updates metadata, removes deleted items, preserves order, without
+     * - Reactive merge if the queueId is any other custom id: updates
+     *   metadata, removes deleted items, preserves order, without
      *   interrupting current playback.
      *
-     * **Optimization**: the song-to-MediaItem mapping (which includes
-     * disk stats to check if covers exist) runs on `Dispatchers.IO` to
-     * avoid blocking the main thread. Only returns to Main to deliver
-     * the list to the adapter.
+     * **Optimization**: the song sort runs on `Dispatchers.Default` and
+     * the song-to-MediaItem mapping (which does disk stats to check if
+     * covers exist) on `Dispatchers.IO`, so neither the main thread nor
+     * the player looper is blocked by large libraries.
      *
      * Uses [collectLatest] to automatically cancel the previous emission
      * if a new one arrives before finishing the mapping, avoiding
@@ -527,17 +536,41 @@ class PlaybackService : MediaLibraryService() {
         val mpvPlayer = player ?: return
 
         librarySubscriptionJob = serviceScope.launch {
-            audioRepository.songs.collectLatest { songs ->
-                // Mapping on IO: each toMediaItem does disk stats to
-                // check if the cover exists. With large libraries this
-                // can be expensive, so it's moved off Main.
-                val mediaItems = withContext(Dispatchers.IO) {
-                    songs.map { it.toMediaItem(coverRepository) }
+            combine(
+                audioRepository.songs,
+                appPreferences.tracksSortCriterion,
+                appPreferences.tracksSortDirection,
+                appPreferences.language
+            ) { songs, criterion, direction, language ->
+                LibraryOrder(songs, criterion, direction, language)
+            }.collectLatest { order ->
+                val mediaItems = withContext(Dispatchers.Default) {
+                    val ordered = sortSongs(
+                        order.songs,
+                        order.criterion,
+                        order.direction,
+                        order.language
+                    )
+                    withContext(Dispatchers.IO) {
+                        ordered.map { it.toMediaItem(coverRepository) }
+                    }
                 }
                 mpvPlayer.updateLibraryPlaylist(mediaItems)
             }
         }
     }
+
+    /**
+     * Snapshot of the four inputs that drive the library subscription, so the
+     * combined flow emits a single consistent value and the sort + mapping can
+     * happen off the main thread without re-reading the preferences.
+     */
+    private data class LibraryOrder(
+        val songs: List<com.mosich.player.core.model.Song>,
+        val criterion: com.mosich.player.core.model.SortCriterion,
+        val direction: com.mosich.player.core.model.SortDirection,
+        val language: String
+    )
 
     /**
      * Subscribes to the audio-processing preferences and forwards them to the

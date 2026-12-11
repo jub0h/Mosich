@@ -1,6 +1,5 @@
 package com.mosich.player.feature.tabs.tracks
 
-import android.icu.text.Collator
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mosich.player.core.data.repository.AudioRepository
@@ -10,6 +9,7 @@ import com.mosich.player.core.locale.LocaleManager
 import com.mosich.player.core.model.Song
 import com.mosich.player.core.model.SortCriterion
 import com.mosich.player.core.model.SortDirection
+import com.mosich.player.core.model.sortSongs
 import com.mosich.player.feature.playback.PlaybackController
 import com.mosich.player.feature.playback.engine.MpvPlayerAdapter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,9 +27,11 @@ import kotlinx.coroutines.launch
  * ViewModel of the Tracks tab.
  *
  * - [songs]: the library ordered by the selected criterion and direction. The order is computed on
- *   a background dispatcher, never in composition.
+ *   a background dispatcher, never in composition. The sorting logic lives in
+ *   [sortSongs] so the playback service can produce the same order for the active queue.
  * - [sortCriterion] / [sortDirection]: the current selection, persisted in DataStore so it survives
- *   process death and app restarts. Changing either one re-sorts the list.
+ *   process death and app restarts. Changing either one re-sorts the list and, via the service
+ *   subscription, the live queue.
  * - [currentMediaId]: id of the track that is playing, for the travelling indicator.
  * - [onSongClick]: plays the track with the whole visible list as the queue, so next and previous
  *   follow the order the user is looking at when they tap.
@@ -98,71 +100,4 @@ class TracksViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
     }
-}
-
-/**
- * Orders [songs] by [criterion] in [direction], with locale-aware title comparison.
- *
- * Rows that carry no usable value for the criterion are appended at the end in BOTH directions, so
- * flipping the arrow never buries the real data under a block of unknowns. Within equal criterion
- * values the order is stable and always ascending: collated title, then the MediaStore id.
- */
-private fun sortSongs(
-    songs: List<Song>,
-    criterion: SortCriterion,
-    direction: SortDirection,
-    language: String
-): List<Song> {
-    if (songs.isEmpty()) return emptyList()
-
-    // A fresh collator per sort: an unfrozen ICU Collator is mutable and not thread-safe, and this
-    // instance is only ever used inside this single background sort. Secondary strength ignores
-    // case and treats accents as a secondary difference, so "Anima" and "Ánima" stay together.
-    val collator = Collator.getInstance(LocaleManager.localeFor(language))
-    collator.strength = Collator.SECONDARY
-
-    val ascending = direction == SortDirection.ASCENDING
-
-    val present = ArrayList<Song>(songs.size)
-    val missing = ArrayList<Song>()
-    for (song in songs) {
-        if (hasSortValue(song, criterion)) present.add(song) else missing.add(song)
-    }
-
-    // Stable tie break, independent of the direction.
-    val byTitleThenId = Comparator<Song> { a, b ->
-        val byTitle = collator.compare(a.title, b.title)
-        if (byTitle != 0) byTitle else a.id.compareTo(b.id)
-    }
-
-    val byCriterion = Comparator<Song> { a, b ->
-        val primary = compareByCriterion(a, b, criterion, collator)
-        val directed = if (ascending) primary else -primary
-        if (directed != 0) directed else byTitleThenId.compare(a, b)
-    }
-
-    return present.sortedWith(byCriterion) + missing.sortedWith(byTitleThenId)
-}
-
-/** Whether the song carries a usable value for [criterion]; unknown values sort last. */
-private fun hasSortValue(song: Song, criterion: SortCriterion): Boolean = when (criterion) {
-    SortCriterion.YEAR -> song.year != null && song.year != 0
-    SortCriterion.NAME -> song.title.isNotBlank()
-    SortCriterion.DURATION -> song.duration > 0L
-    SortCriterion.ADDED -> song.dateAdded > 0L
-    SortCriterion.MODIFIED -> song.dateModified > 0L
-}
-
-/** Compares the raw criterion value, before the direction is applied. */
-private fun compareByCriterion(
-    a: Song,
-    b: Song,
-    criterion: SortCriterion,
-    collator: Collator
-): Int = when (criterion) {
-    SortCriterion.YEAR -> (a.year ?: 0).compareTo(b.year ?: 0)
-    SortCriterion.NAME -> collator.compare(a.title, b.title)
-    SortCriterion.DURATION -> a.duration.compareTo(b.duration)
-    SortCriterion.ADDED -> a.dateAdded.compareTo(b.dateAdded)
-    SortCriterion.MODIFIED -> a.dateModified.compareTo(b.dateModified)
 }
