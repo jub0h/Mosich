@@ -87,15 +87,23 @@ fun sortSongs(
         if (hasSortValue(song, criterion)) present.add(song) else missing.add(song)
     }
 
-    // Stable tie break, independent of the direction.
+    // Stable tie break, independent of the direction. Uses the bucketed comparison too, so a tie on
+    // duration/year/date never resurfaces the raw collator's symbols-before-everything ordering.
     val byTitleThenId = Comparator<Song> { a, b ->
-        val byTitle = collator.compare(a.title, b.title)
+        val byTitle = compareTitlesAscending(a.title, b.title, collator)
         if (byTitle != 0) byTitle else a.id.compareTo(b.id)
     }
 
     val byCriterion = Comparator<Song> { a, b ->
-        val primary = compareByCriterion(a, b, criterion, collator)
-        val directed = if (ascending) primary else -primary
+        val directed = if (criterion == SortCriterion.NAME) {
+            // NAME applies the direction only within a bucket (digits, then letters, then symbols);
+            // the bucket order itself never flips, so the arrow never dumps symbols above everything
+            // when reversed. See compareTitlesDirected for the reasoning.
+            compareTitlesDirected(a.title, b.title, collator, ascending)
+        } else {
+            val primary = compareByCriterion(a, b, criterion, collator)
+            if (ascending) primary else -primary
+        }
         if (directed != 0) directed else byTitleThenId.compare(a, b)
     }
 
@@ -111,7 +119,7 @@ private fun hasSortValue(song: Song, criterion: SortCriterion): Boolean = when (
     SortCriterion.MODIFIED -> song.dateModified > 0L
 }
 
-/** Compares the raw criterion value, before the direction is applied. */
+/** Compares the raw criterion value, before the direction is applied. NAME is handled separately. */
 private fun compareByCriterion(
     a: Song,
     b: Song,
@@ -119,8 +127,46 @@ private fun compareByCriterion(
     collator: Collator
 ): Int = when (criterion) {
     SortCriterion.YEAR -> (a.year ?: 0).compareTo(b.year ?: 0)
-    SortCriterion.NAME -> collator.compare(a.title, b.title)
+    SortCriterion.NAME -> compareTitlesAscending(a.title, b.title, collator) // not reached from sortSongs; kept for exhaustiveness
     SortCriterion.DURATION -> a.duration.compareTo(b.duration)
     SortCriterion.ADDED -> a.dateAdded.compareTo(b.dateAdded)
     SortCriterion.MODIFIED -> a.dateModified.compareTo(b.dateModified)
+}
+
+/**
+ * Which group a title falls into for ordering purposes, independent of the collator: digits sort
+ * before letters (the usual convention, matching most file browsers and players), and anything
+ * else — punctuation, emoji, other symbols — sorts after both, instead of before everything as the
+ * raw ICU collator would otherwise place it by default.
+ *
+ * Reads a full Unicode code point rather than a Char, so a leading emoji or other character outside
+ * the Basic Multilingual Plane is classified from its real code point instead of a lone surrogate.
+ */
+private fun titleBucket(title: String): Int {
+    val trimmed = title.trim()
+    if (trimmed.isEmpty()) return 2
+    val codePoint = trimmed.codePointAt(0)
+    return when {
+        Character.isDigit(codePoint) -> 0
+        Character.isLetter(codePoint) -> 1
+        else -> 2
+    }
+}
+
+/** Bucket first, then collated title, always ascending — used for tie breaks, which never flip. */
+private fun compareTitlesAscending(a: String, b: String, collator: Collator): Int {
+    val bucketDiff = titleBucket(a).compareTo(titleBucket(b))
+    return if (bucketDiff != 0) bucketDiff else collator.compare(a, b)
+}
+
+/**
+ * Bucket first, then collated title — but only the collated part reverses with [ascending]. The
+ * bucket order (digits, letters, symbols) stays fixed in both directions: flipping the arrow should
+ * reverse Z-to-A within each group, not surface symbols above digits above letters.
+ */
+private fun compareTitlesDirected(a: String, b: String, collator: Collator, ascending: Boolean): Int {
+    val bucketDiff = titleBucket(a).compareTo(titleBucket(b))
+    if (bucketDiff != 0) return bucketDiff
+    val collated = collator.compare(a, b)
+    return if (ascending) collated else -collated
 }
