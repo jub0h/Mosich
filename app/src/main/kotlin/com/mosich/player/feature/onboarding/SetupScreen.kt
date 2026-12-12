@@ -52,6 +52,7 @@ import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.feature.onboarding.components.CapsuleButton
 import com.mosich.player.feature.onboarding.components.PermissionState
 import com.mosich.player.feature.onboarding.components.SetupCard
+import com.mosich.player.core.designsystem.theme.ThemeToggleButton
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -75,8 +76,8 @@ private class PermissionCardSpec(
 private val panelCardSpacing = 3.dp
 
 /**
- * Scroll distance (in dp) over which the back arrow fades out completely
- * when scrolling content up.
+ * Scroll distance (in dp) over which the top icons (back arrow and theme
+ * button) fade out completely when scrolling content up.
  */
 private val iconFadeDistance = 80.dp
 
@@ -106,8 +107,12 @@ private const val finishButtonAnimDuration = 300
  *   Each card shows a status icon: red X (DENIED) or green check
  *   (GRANTED) with smooth transition (Crossfade).
  * - Android 13+ notice only on API 33+, as an independent card.
- * - Top-left: back arrow to welcome. It fades smoothly when scrolling
- *   content up and only responds to clicks when fully visible (alpha = 1).
+ * - Top-left: back arrow to welcome.
+ * - Top-right: theme change button, which starts the circular reveal from its
+ *   own center. Both icons share the same top padding to sit on the same
+ *   horizontal line and fade smoothly when scrolling content up. They only
+ *   respond to clicks when fully visible (alpha = 1); while fading they are
+ *   disabled.
  * - Top fade gradient that prevents content from being cut off
  *   abruptly when reaching the status bar.
  * - Language section below permissions, also in joined panel; each
@@ -121,9 +126,10 @@ private const val finishButtonAnimDuration = 300
  *   from jumping to the first title after the change.
  *
  * Background: this screen is TRANSPARENT. The animated typography backdrop is
- * drawn once by OnboardingActivity behind every phase. Only the top fade
- * gradient paints the background color, so scrolled content dissolves instead
- * of being cut abruptly.
+ * drawn once by OnboardingActivity behind every phase, and each theme reveal
+ * layer paints its own background. Only the top fade gradient paints the
+ * background color here, so scrolled content dissolves instead of being cut
+ * abruptly.
  *
  * Section titles and the shield icon use the primary text token; subtitles and
  * card bodies use the secondary one. The "Finish" capsule takes its colors from
@@ -377,7 +383,7 @@ fun SetupScreen(
             }
         }
 
-        // Layer 2: top fade (above content, below the arrow)
+        // Layer 2: top fade (above content, below the top icons)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -385,7 +391,7 @@ fun SetupScreen(
                 .background(topFadeBrush)
         )
 
-        // Layer 3: fixed back arrow with dynamic fade, only enabled when alpha = 1
+        // Layer 3: fixed top icons with dynamic fade, only enabled when alpha = 1
         IconButton(
             onClick = onBack,
             enabled = iconsEnabled,
@@ -400,5 +406,13 @@ fun SetupScreen(
                 tint = MosichTheme.colors.icon.inactive.bg
             )
         }
+
+        ThemeToggleButton(
+            enabled = iconsEnabled,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 8.dp)
+                .alpha(iconAlpha)
+        )
     }
 }

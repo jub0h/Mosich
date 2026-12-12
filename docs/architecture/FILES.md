@@ -241,12 +241,12 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingScreen.kt`** — Loading / library-scan screen shown during first-run indexing.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingViewModel.kt`** — ViewModel driving the loading / indexing progress UI.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/OnboardingActivity.kt`** — Activity that hosts the welcome / setup / loading flow before the main shell.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupScreen.kt`** — Setup screen for permissions and initial preferences.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupViewModel.kt`** — ViewModel for the setup screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/WelcomeScreen.kt`** — Welcome / branding screen of the onboarding flow.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingScreen.kt` — Loading / library-scan screen shown during first-run indexing.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingViewModel.kt` — ViewModel driving the loading / indexing progress UI.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/OnboardingActivity.kt` — Activity that hosts the welcome / setup / loading flow before the main shell.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupScreen.kt` — Setup screen for permissions and initial preferences. Hosts the theme selector (`ThemeToggleButton`) at the top end, sharing the back arrow's scroll fade and visibility gate. The screen itself is transparent; the backdrop paints the background.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupViewModel.kt` — ViewModel for the setup screen.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/WelcomeScreen.kt` — Welcome / branding screen of the onboarding flow.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/components/`
 
