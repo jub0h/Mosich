@@ -54,41 +54,41 @@ private const val BASE_SPEED_DP_PER_SECOND = 16f
 /** Per-row speed variation, so the rows do not move as a rigid block. */
 private const val ROW_SPEED_VARIATION = 0.18f
 
-/** One measured, tiled row of the backdrop. Built once per size/theme change. */
-private class BackdropRow(
-    val layout: TextLayoutResult,
-    val segmentWidth: Float,
-    val speedPxPerSecond: Float,
-    val top: Float
-)
+/**
+ * Shared frame clock of the backdrop.
+ *
+ * Create it with [rememberBackdropClock] ABOVE the theme host, and pass the
+ * same instance to every [OnboardingBackdrop]. The theme reveal composes its
+ * content twice while animating: a clock owned by the backdrop itself would
+ * restart from zero in the revealed layer and show the words at a different
+ * offset inside the circle, and two drivers writing one clock would double the
+ * speed. Hoisting it keeps a single driver and identical frames in both layers.
+ */
+class BackdropClock internal constructor() {
+
+    private val elapsed = mutableLongStateOf(0L)
+
+    /**
+     * Accumulated animation time in milliseconds. Read it in the draw phase so
+     * a frame advances drawing without recomposing.
+     */
+    val elapsedMs: Long
+        get() = elapsed.longValue
+
+    internal fun advanceBy(deltaMs: Long) {
+        elapsed.longValue += deltaMs
+    }
+}
 
 /**
- * Persistent animated typography backdrop of the onboarding flow.
+ * Creates the backdrop clock and owns its frame loop.
  *
- * Giant words from [R.array.onboarding_backdrop_words] drift horizontally in
- * alternate directions, tiling seamlessly so the loop never shows a cut.
- *
- * Performance contract:
- * - ONE shared frame clock drives every row; there is no per-row animation.
- * - Text is measured inside [drawWithCache], so measurement happens only when
- *   the size, theme, language or word list changes, never per frame.
- * - The clock state is read only inside the draw lambda, so a frame advances
- *   the draw phase without recomposing the tree.
- * - The clock stops on ON_PAUSE and resumes on ON_RESUME, accumulating elapsed
- *   time so returning to the app does not jump the words.
- *
- * The words use [LocalAppFontFamily], so Arabic renders with IBM Plex Sans
- * Arabic instead of falling back to a system font.
+ * The clock stops on ON_PAUSE and resumes on ON_RESUME, accumulating elapsed
+ * time so returning to the app does not jump the words.
  */
 @Composable
-fun OnboardingBackdrop(modifier: Modifier = Modifier) {
-    val words = stringArrayResource(R.array.onboarding_backdrop_words)
-    val backgroundColor = MosichTheme.colors.bg
-    val wordColor = MosichTheme.colors.text.primary.copy(alpha = WORD_ALPHA)
-    val fontFamily = LocalAppFontFamily.current
-    val textMeasurer = rememberTextMeasurer()
-
-    val elapsedMs = remember { mutableLongStateOf(0L) }
+fun rememberBackdropClock(): BackdropClock {
+    val clock = remember { BackdropClock() }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember {
@@ -112,10 +112,55 @@ fun OnboardingBackdrop(modifier: Modifier = Modifier) {
         var previousFrameNanos = withFrameNanos { it }
         while (true) {
             val frameNanos = withFrameNanos { it }
-            elapsedMs.longValue += (frameNanos - previousFrameNanos) / 1_000_000L
+            clock.advanceBy((frameNanos - previousFrameNanos) / 1_000_000L)
             previousFrameNanos = frameNanos
         }
     }
+
+    return clock
+}
+
+/** One measured, tiled row of the backdrop. Built once per size/theme change. */
+private class BackdropRow(
+    val layout: TextLayoutResult,
+    val segmentWidth: Float,
+    val speedPxPerSecond: Float,
+    val top: Float
+)
+
+/**
+ * Persistent animated typography backdrop of the onboarding flow.
+ *
+ * Giant words from [R.array.onboarding_backdrop_words] drift horizontally in
+ * alternate directions, tiling seamlessly so the loop never shows a cut.
+ *
+ * Performance contract:
+ * - ONE shared frame clock drives every row; there is no per-row animation.
+ * - Text is measured inside [drawWithCache], so measurement happens only when
+ *   the size, theme, language or word list changes, never per frame.
+ * - The clock state is read only inside the draw lambda, so a frame advances
+ *   the draw phase without recomposing the tree.
+ *
+ * The row layout is deterministic (word list order and row index decide the
+ * direction and speed), so two layers drawn with the same [clock] produce
+ * identical geometry and differ only in color.
+ *
+ * The words use [LocalAppFontFamily], so Arabic renders with IBM Plex Sans
+ * Arabic instead of falling back to a system font.
+ *
+ * @param clock shared clock created with [rememberBackdropClock] above the
+ *   theme host.
+ */
+@Composable
+fun OnboardingBackdrop(
+    clock: BackdropClock,
+    modifier: Modifier = Modifier
+) {
+    val words = stringArrayResource(R.array.onboarding_backdrop_words)
+    val backgroundColor = MosichTheme.colors.bg
+    val wordColor = MosichTheme.colors.text.primary.copy(alpha = WORD_ALPHA)
+    val fontFamily = LocalAppFontFamily.current
+    val textMeasurer = rememberTextMeasurer()
 
     Box(
         modifier = modifier
@@ -175,7 +220,7 @@ fun OnboardingBackdrop(modifier: Modifier = Modifier) {
                 }
 
                 onDrawBehind {
-                    val seconds = elapsedMs.longValue / 1000f
+                    val seconds = clock.elapsedMs / 1000f
                     for (row in rows) {
                         // Modulo over one segment keeps the tiling seamless in
                         // both directions: every repetition is identical.

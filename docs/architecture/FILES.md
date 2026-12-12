@@ -190,11 +190,12 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/`
 
-`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt` — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, the palette of the active `ThemeMode`, and system bar icon appearance that follows that theme.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt` — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, the palette of the active `ThemeMode`, system bar icon appearance that follows that theme, and delegation of the circular theme reveal to `ThemeSwitcherHost`.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt` — Hex values of the three semantic palettes: `LightMosichColors`, `DarkMosichColors` and `NightMosichColors`. Values only; token meaning is documented in `MosichColors.kt`.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt` — Semantic color token contract (layers, borders, icons, text, actions, states, controls, status families), `LocalMosichColors` and the `MosichTheme.colors` accessor.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt` — Material 3 theme definition. Maps the tokens of the selected `ThemeMode` onto a light or dark Material scheme, and provides `LocalThemeMode` and `LocalAppFontFamily`.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeMode.kt` — Enum of the three theme modes (LIGHT, DARK, NIGHT) with the cycle order anchored to the system theme. Its value names are the DataStore storage keys.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeSwitcher.kt` — Circular theme reveal: `ThemeSwitcherHost` (two themed layers clipped by a growing circle, single 500 ms linear clock, commit only on completion), `ThemeToggleButton` with the synchronized icon spin, and the `LocalThemeSwitch` / `LocalThemeSwitchState` locals.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt` — Typography definitions (IBM Plex Sans / Arabic).
 
 ### `app/src/main/kotlin/com/mosich/player/core/locale/`
@@ -249,10 +250,10 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/components/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/CapsuleButton.kt`** — Capsule-shaped primary button used in onboarding.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/OnboardingBackdrop.kt`** — Decorative backdrop for onboarding screens.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/SetupCard.kt`** — Card component used on the setup screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/TypewriterText.kt`** — Typewriter-style animated text composable.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/CapsuleButton.kt` — Capsule-shaped primary button used in onboarding.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/OnboardingBackdrop.kt` — Decorative animated typography backdrop, plus `BackdropClock` and `rememberBackdropClock()`. The clock is hoisted above the theme host so both theme-reveal layers draw the same frame with a single frame loop.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/SetupCard.kt` — Card component used on the setup screen.
+`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/TypewriterText.kt` — Typewriter-style animated text composable.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/state/`
 

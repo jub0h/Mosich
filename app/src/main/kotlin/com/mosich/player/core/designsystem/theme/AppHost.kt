@@ -1,13 +1,9 @@
 package com.mosich.player.core.designsystem.theme
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -29,20 +25,34 @@ import com.mosich.player.core.locale.LocaleManager
  * - **Theme**: the palette of [currentTheme] and the Material scheme mapped
  *   from it, over a background-filled box so no frame can show through
  *   unpainted.
+ * - **Theme reveal**: delegates to [ThemeSwitcherHost], which exposes
+ *   [LocalThemeSwitch] and [LocalThemeSwitchState] and animates the change as a
+ *   circle expanding from the trigger. Both reveal layers share the layout
+ *   direction and typography provided here, so those are never duplicated.
  * - **System bars**: the status and navigation bar icons follow the active
  *   theme (dark icons in Light, light icons in Dark and Night) on transparent
- *   bars, so they stay readable in every palette. They never follow the
- *   device's own light/dark setting.
+ *   bars. They are updated when the change is confirmed, not while the circle
+ *   is still expanding.
+ *
+ * The root box of the host sits at the window origin because the activities
+ * call `configureEdgeToEdge()`. Apply window insets INSIDE [content], never
+ * around this host: the reveal origin is measured in window coordinates.
  *
  * @param currentLanguage language code saved by the user.
  * @param currentTheme theme resolved by the activity: the stored selection, or
  *   the system light/dark setting when nothing is stored yet.
+ * @param systemIsDark whether the system was in dark mode at startup; anchors
+ *   the theme cycle.
+ * @param onThemeCommitted called when a reveal finished covering the screen.
+ *   Update the theme state synchronously and persist it afterwards.
  * @param content Compose tree of the activity.
  */
 @Composable
 fun MosichAppHost(
     currentLanguage: String,
     currentTheme: ThemeMode,
+    systemIsDark: Boolean,
+    onThemeCommitted: (ThemeMode) -> Unit,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -75,14 +85,12 @@ fun MosichAppHost(
         LocalLayoutDirection provides layoutDirection,
         LocalAppFontFamily provides fontFamily
     ) {
-        MosichMusicTheme(themeMode = currentTheme) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MosichTheme.colors.bg)
-            ) {
-                content()
-            }
+        ThemeSwitcherHost(
+            currentTheme = currentTheme,
+            systemIsDark = systemIsDark,
+            onThemeCommitted = onThemeCommitted
+        ) {
+            content()
         }
     }
 }

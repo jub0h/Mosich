@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,9 +29,11 @@ import com.mosich.player.core.datastore.AppPreferences
 import com.mosich.player.core.locale.LocaleManager
 import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.core.designsystem.configureEdgeToEdge
+import com.mosich.player.core.designsystem.theme.LocalThemeSwitchState
 import com.mosich.player.core.designsystem.theme.MosichAppHost
 import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.feature.onboarding.components.OnboardingBackdrop
+import com.mosich.player.feature.onboarding.components.rememberBackdropClock
 import com.mosich.player.feature.onboarding.state.OnboardingPhase
 import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
@@ -58,6 +61,12 @@ import javax.inject.Inject
  * - The theme is resolved before setContent so the first Compose frame already
  *   uses the right palette: the stored selection, or Dark/Light following the
  *   system setting when the user has not confirmed a theme yet.
+ * - The confirmed theme is hoisted here and updated synchronously by the
+ *   reveal callback, then persisted, so the base layer never flashes the
+ *   previous palette when the circle ends.
+ * - The backdrop clock is created ABOVE the theme host: the reveal composes the
+ *   content twice, and a clock owned by the backdrop would restart inside the
+ *   circle. See [rememberBackdropClock].
  *
  * Splash handoff:
  * - The system splash is configured via Theme.Splash in resources (bg color
@@ -78,6 +87,9 @@ import javax.inject.Inject
  * - Permissions -> Welcome: slide in from Start, outgoing content leaves
  *   through End, with a simultaneous fade.
  * - Any other change (for example Permissions -> Scanning): plain fade.
+ * - Phase changes are ignored while a theme reveal is running: both reveal
+ *   layers would otherwise mount the incoming phase and could run its
+ *   completion callback twice.
  *
  * RTL: the current language is passed to MosichAppHost, which flips the
  * Compose layout direction through LocalLayoutDirection when needed (Arabic).
@@ -131,14 +143,24 @@ class OnboardingActivity : ComponentActivity() {
             ?: defaultPhase()
 
         setContent {
+            var theme by remember { mutableStateOf(initialTheme) }
+            val scope = rememberCoroutineScope()
+            // Single clock and single frame loop, shared by both reveal layers.
+            val backdropClock = rememberBackdropClock()
+
             MosichAppHost(
                 currentLanguage = currentLanguage,
-                currentTheme = initialTheme
+                currentTheme = theme,
+                systemIsDark = systemIsDark,
+                onThemeCommitted = { newTheme ->
+                    theme = newTheme
+                    scope.launch { preferences.setThemeMode(newTheme) }
+                }
             ) {
                 Box(Modifier.fillMaxSize()) {
                     // Persistent layer: lives outside AnimatedContent so phase
                     // changes never restart the backdrop animation.
-                    OnboardingBackdrop()
+                    OnboardingBackdrop(clock = backdropClock)
                     OnboardingContent()
                 }
             }
@@ -170,6 +192,10 @@ class OnboardingActivity : ComponentActivity() {
     @Composable
     private fun OnboardingContent() {
         val scope = rememberCoroutineScope()
+        // Both reveal layers read the same hoisted phase, so they animate
+        // identically. Changing it mid-reveal would mount the incoming phase
+        // twice, so the callbacks below are ignored until the circle finishes.
+        val isThemeAnimating = LocalThemeSwitchState.current.isAnimating
 
         AnimatedContent(
             targetState = phase,
@@ -212,21 +238,27 @@ class OnboardingActivity : ComponentActivity() {
         ) { currentPhase ->
             when (currentPhase) {
                 OnboardingPhase.WELCOME -> WelcomeScreen(
-                    onStart = { phase = OnboardingPhase.PERMISSIONS }
+                    onStart = {
+                        if (!isThemeAnimating) phase = OnboardingPhase.PERMISSIONS
+                    }
                 )
 
                 OnboardingPhase.PERMISSIONS -> SetupScreen(
                     resumeTick = resumeTick,
                     onBack = {
-                        if (preferences.isSetupCompletedBlocking()) {
-                            finish()
-                        } else {
-                            phase = OnboardingPhase.WELCOME
+                        if (!isThemeAnimating) {
+                            if (preferences.isSetupCompletedBlocking()) {
+                                finish()
+                            } else {
+                                phase = OnboardingPhase.WELCOME
+                            }
                         }
                     },
                     onFinish = {
-                        scope.launch { preferences.setSetupCompleted(true) }
-                        phase = OnboardingPhase.SCANNING
+                        if (!isThemeAnimating) {
+                            scope.launch { preferences.setSetupCompleted(true) }
+                            phase = OnboardingPhase.SCANNING
+                        }
                     }
                 )
 

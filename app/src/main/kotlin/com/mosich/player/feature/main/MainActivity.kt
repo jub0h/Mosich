@@ -5,6 +5,11 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.mosich.player.core.data.repository.AudioRepository
 import com.mosich.player.core.datastore.AppPreferences
@@ -26,6 +31,9 @@ import javax.inject.Inject
  * - The theme is resolved before setContent so the first Compose frame already
  *   uses the right palette: the stored selection, or Dark/Light following the
  *   system setting when the user has not confirmed a theme yet.
+ * - The confirmed theme is hoisted here and updated synchronously by the
+ *   reveal callback, then persisted. Updating the state first is what prevents
+ *   the base layer from flashing the previous palette when the circle ends.
  *
  * Scan lifecycle:
  * - onStart(): registers the ContentObserver to detect changes in real time
@@ -61,9 +69,17 @@ class MainActivity : ComponentActivity() {
         val currentLanguage = preferences.getLanguageBlocking()
 
         setContent {
+            var theme by remember { mutableStateOf(initialTheme) }
+            val scope = rememberCoroutineScope()
+
             MosichAppHost(
                 currentLanguage = currentLanguage,
-                currentTheme = initialTheme
+                currentTheme = theme,
+                systemIsDark = systemIsDark,
+                onThemeCommitted = { newTheme ->
+                    theme = newTheme
+                    scope.launch { preferences.setThemeMode(newTheme) }
+                }
             ) {
                 MainScreen()
             }
