@@ -29,10 +29,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +77,12 @@ import com.mosich.player.feature.tabs.tracks.TracksScreen
 private val BottomPanelTopCorner = 25.dp
 private val BottomPanelTopBorder = 1.dp
 
+/** Vertical travel that turns a drag into a trigger, in dp. */
+private val SwipeTriggerDistance = 80.dp
+
+/** Vertical speed that turns a short flick into a trigger, in dp per second. */
+private val SwipeFlickThreshold = 500.dp
+
 /** Corner radius of the cover in its compact (mini player) state. */
 private val CoverCornerCompact = 8.dp
 
@@ -121,8 +126,11 @@ private const val CoverBorderAlpha = 0.35f
  * **Image loading**: the Coil request is sized once to the largest side the cover will ever reach
  * and remembered, so the animation never issues a new request per frame.
  *
- * **Gestures**: a single centralized gesture system on the Surface handles taps and vertical
- * drags. Buttons inside MiniPlayer and NowPlayingScreen consume their own tap events.
+ * **Gestures**: taps and vertical swipes are triggers, never controllers. A tap or an upward swipe
+ * starts the expansion and it runs to completion; a downward swipe closes Now Playing when it is
+ * open, and dismisses the player when it is collapsed. Triggers are ignored while an animation is
+ * running so a started transition always finishes. Buttons inside MiniPlayer and NowPlayingScreen
+ * consume their own tap events.
  *
  * **Insets**: the shell draws edge to edge and does not inset itself. Each piece takes what it
  * needs, so Home can run its hero under the status bar and Tracks can put its pinned title at the
@@ -148,16 +156,16 @@ fun MainScreen(
     val density = LocalDensity.current
     val context = LocalContext.current
 
+    // Read inside the gesture lambdas so they always see the current visibility without having to
+    // restart the detectors on every player state change.
+    val isPlayerVisible by rememberUpdatedState(playerState.isVisible)
+
     // Collapse the panel when the player is no longer visible (e.g., after dismissAndStop).
     LaunchedEffect(playerState.isVisible) {
         if (!playerState.isVisible) {
             controller.collapse()
         }
     }
-
-    // Gesture state for velocity calculation during drags.
-    var lastDragTime by remember { mutableLongStateOf(0L) }
-    var lastVelocityY by remember { mutableFloatStateOf(0f) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -245,8 +253,11 @@ fun MainScreen(
                 .height(panelHeight)
                 .drawWithContent {
                     drawContent()
-                    // Top border only while not full screen
-                    if (progress < 0.92f) {
+                    // The hairline fades over a short window instead of being cut at a threshold.
+                    // Because closing runs the same curve backwards, it disappears and reappears
+                    // at the same point of the animation.
+                    val borderAlpha = 1f - controller.borderPhase
+                    if (borderAlpha > 0f) {
                         val stroke = BottomPanelTopBorder.toPx()
                         val corner = cornerRadius.toPx().coerceAtLeast(0.1f)
                         val path = Path().apply {
@@ -272,40 +283,70 @@ fun MainScreen(
                         }
                         drawPath(
                             path = path,
-                            color = panelBorderColor,
+                            color = panelBorderColor.copy(alpha = borderAlpha),
                             style = Stroke(width = stroke, cap = StrokeCap.Round)
                         )
                     }
                 }
-                // Tap gesture: expand when collapsed.
+                // Tap trigger: expand when collapsed. Ignored while an animation is running so a
+                // started transition always finishes on its own.
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = {
-                            if (controller.progress < 0.5f && playerState.isVisible) {
+                            if (isPlayerVisible && !controller.isAnimating && !controller.isOpen) {
                                 controller.expand()
                             }
                         }
                     )
                 }
-                // Drag gesture: follow the finger and settle on release.
+                // Swipe trigger: the gesture only decides whether to start an animation, it never
+                // drives the progress. Up opens; down closes Now Playing when open and dismisses
+                // the player when collapsed, which is the original mini player behaviour.
                 .pointerInput(Unit) {
+                    val distanceThresholdPx = SwipeTriggerDistance.toPx()
+                    val flickThresholdPx = SwipeFlickThreshold.toPx()
+                    var travelled = 0f
+                    var velocity = 0f
+                    var lastEventMs = 0L
+
                     detectVerticalDragGestures(
-                        onDragStart = { _ ->
-                            lastDragTime = System.currentTimeMillis()
-                            lastVelocityY = 0f
+                        onDragStart = {
+                            travelled = 0f
+                            velocity = 0f
+                            lastEventMs = System.currentTimeMillis()
                         },
                         onVerticalDrag = { change, dragAmount ->
-                            val currentTime = System.currentTimeMillis()
-                            val deltaTime = (currentTime - lastDragTime).coerceAtLeast(1L)
-                            lastVelocityY = (dragAmount / deltaTime) * 1000f
-                            lastDragTime = currentTime
-                            controller.onDrag(dragAmount)
+                            val nowMs = System.currentTimeMillis()
+                            val deltaMs = (nowMs - lastEventMs).coerceAtLeast(1L)
+                            velocity = (dragAmount / deltaMs) * 1000f
+                            lastEventMs = nowMs
+                            travelled += dragAmount
+                            change.consume()
                         },
                         onDragEnd = {
-                            controller.onDragEnd(lastVelocityY)
+                            val distance = travelled
+                            val speed = velocity
+                            travelled = 0f
+                            velocity = 0f
+
+                            if (isPlayerVisible && !controller.isAnimating) {
+                                val swipeUp = distance <= -distanceThresholdPx ||
+                                    speed <= -flickThresholdPx
+                                val swipeDown = distance >= distanceThresholdPx ||
+                                    speed >= flickThresholdPx
+                                when {
+                                    swipeUp -> if (!controller.isOpen) controller.expand()
+                                    swipeDown -> if (controller.isOpen) {
+                                        controller.collapse()
+                                    } else {
+                                        playerViewModel.dismissAndStop()
+                                    }
+                                }
+                            }
                         },
                         onDragCancel = {
-                            controller.onDragEnd(0f)
+                            travelled = 0f
+                            velocity = 0f
                         }
                     )
                 },

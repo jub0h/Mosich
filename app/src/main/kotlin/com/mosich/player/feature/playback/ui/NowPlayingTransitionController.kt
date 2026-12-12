@@ -9,37 +9,33 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Controls the interactive transition between the mini player and the Now Playing screen.
+ * Controls the transition between the mini player and the Now Playing screen.
  *
- * This controller owns a single progress value (0f = collapsed, 1f = expanded) and derives all
- * visual phases from it:
+ * This controller owns a single progress value (0f = collapsed, 1f = expanded) and derives every
+ * visual phase from it:
  *
- * - **Cover phase** (0.0 to 500/600): the cover art transformation.
- * - **Compact phase** (100/600 to 300/600): the mini player content fading out.
- * - **Expanded phase** (300/600 to 1.0): the Now Playing content fading in.
+ * - **Cover phase** (0 to 600 ms): the cover art transformation, spanning the whole transition.
+ * - **Compact phase** (0 to 300 ms): the mini player content and the bottom navigation leaving.
+ * - **Expanded phase** (300 to 600 ms): the Now Playing content entering.
+ * - **Border phase** (short window centred on 200 ms): the panel hairline fading out.
  *
- * The transition can be driven by:
- * - **Tap**: animates to the opposite state over 600ms (or proportionally if interrupted).
- * - **Drag**: progress follows the finger in real time, then settles based on velocity and threshold.
+ * Gestures are triggers, not controllers: a tap or a swipe starts an animation that runs to
+ * completion on its own. The finger never drives the progress, so the transition cannot be left
+ * half-open by a gesture.
  *
  * All visual components read their state from this controller, ensuring a single source of truth
  * and preventing desynchronized animations.
  *
  * @param scope Coroutine scope for launching animations.
- * @param dragRangePx The drag distance in pixels that corresponds to a full progress change (0 to 1).
  */
 @Stable
 class NowPlayingTransitionController(
-    private val scope: CoroutineScope,
-    private val dragRangePx: Float
+    private val scope: CoroutineScope
 ) {
     private val animatable = Animatable(0f)
     private var animationJob: Job? = null
@@ -52,16 +48,25 @@ class NowPlayingTransitionController(
     val isOpen: Boolean by derivedStateOf { progress > 0.5f }
 
     /**
-     * Cover phase: 0f to 1f, mapped from the global progress range [0.0, 500/600].
-     * Drives the cover art position, size and corner radius interpolation.
+     * Whether an animation is currently running. Gesture handlers use it to ignore new triggers
+     * so a started transition always finishes on its own. The system back button and the
+     * player-visibility effect deliberately do not check it, so they can still interrupt.
+     */
+    val isAnimating: Boolean
+        get() = animationJob?.isActive == true
+
+    /**
+     * Cover phase: 0f to 1f across the whole transition, so the cover reaches its final geometry
+     * exactly when the panel finishes growing.
      */
     val coverPhase: Float by derivedStateOf {
         (progress / COVER_PHASE_END).coerceIn(0f, 1f)
     }
 
     /**
-     * Compact phase: 0f to 1f, mapped from the global progress range [100/600, 300/600].
-     * Drives the mini player content fade-out and vertical offset.
+     * Compact phase: 0f to 1f, mapped from the global progress range [0, 300/600].
+     * Drives the mini player content, its progress bar and the bottom navigation fade-out and
+     * downward offset, all starting from the first millisecond.
      */
     val compactPhase: Float by derivedStateOf {
         val start = COMPACT_PHASE_START
@@ -79,50 +84,37 @@ class NowPlayingTransitionController(
     }
 
     /**
-     * Expands the panel with an animation. Duration is proportional to the remaining distance,
-     * so an interruption does not cause a full 600ms animation for a small delta.
+     * Panel border phase: 0f = fully visible, 1f = fully hidden.
+     *
+     * The fade is a short window centred on the 200 ms mark of the forward transition. Because
+     * closing runs the same curve backwards, that centre lands on 400 ms of the closing run: the
+     * hairline disappears and reappears at the same point of the animation, with a smooth fade in
+     * both directions instead of a hard cut.
+     */
+    val borderPhase: Float by derivedStateOf {
+        ((progress - BORDER_FADE_START) / (BORDER_FADE_END - BORDER_FADE_START))
+            .coerceIn(0f, 1f)
+    }
+
+    /**
+     * Expands the panel. Duration is proportional to the remaining distance, so an interruption
+     * does not cause a full 600 ms animation for a small delta.
      */
     fun expand() {
+        if (animatable.value == 1f) return
         val remaining = 1f - animatable.value
         val duration = (TOTAL_ANIM_MS * remaining).toInt().coerceAtLeast(MIN_ANIM_MS)
         animateTo(1f, duration)
     }
 
     /**
-     * Collapses the panel with an animation. Duration is proportional to the current progress,
-     * so an interruption does not cause a full 600ms animation for a small delta.
+     * Collapses the panel. Duration is proportional to the current progress, so an interruption
+     * does not cause a full 600 ms animation for a small delta.
      */
     fun collapse() {
+        if (animatable.value == 0f) return
         val duration = (TOTAL_ANIM_MS * animatable.value).toInt().coerceAtLeast(MIN_ANIM_MS)
         animateTo(0f, duration)
-    }
-
-    /**
-     * Updates the progress in real time during a drag gesture.
-     * Positive [deltaY] means the finger moved down (progress decreases).
-     */
-    fun onDrag(deltaY: Float) {
-        animationJob?.cancel()
-        val delta = -deltaY / dragRangePx
-        val newProgress = (animatable.value + delta).coerceIn(0f, 1f)
-        scope.launch { animatable.snapTo(newProgress) }
-    }
-
-    /**
-     * Ends a drag gesture and settles to the final state based on progress and velocity.
-     * [velocityY] is positive when the finger moved down, in pixels per second.
-     */
-    fun onDragEnd(velocityY: Float) {
-        val thresholdProgress = 0.5f
-        val thresholdVelocity = 500f * (dragRangePx / 400f)
-        val target = when {
-            abs(velocityY) > thresholdVelocity -> if (velocityY < 0) 1f else 0f
-            progress > thresholdProgress -> 1f
-            else -> 0f
-        }
-        val remaining = if (target == 1f) 1f - progress else progress
-        val duration = (TOTAL_ANIM_MS * remaining).toInt().coerceAtLeast(MIN_ANIM_MS)
-        animateTo(target, duration)
     }
 
     private fun animateTo(target: Float, durationMs: Int) {
@@ -138,21 +130,41 @@ class NowPlayingTransitionController(
     companion object {
         private const val TOTAL_ANIM_MS = 600
         private const val MIN_ANIM_MS = 150
-        private const val COVER_PHASE_END = 500f / 600f
-        private const val COMPACT_PHASE_START = 100f / 600f
+
+        /** The cover travels for the whole transition. */
+        private const val COVER_PHASE_END = 1f
+
+        /** Compact content starts leaving immediately and is gone at 300 ms. */
+        private const val COMPACT_PHASE_START = 0f
         private const val COMPACT_PHASE_END = 300f / 600f
+
+        /** Now Playing content enters from 300 ms onwards. */
         private const val EXPANDED_PHASE_START = 300f / 600f
+
+        /** Centre of the border fade, in milliseconds of the forward transition. */
+        private const val BORDER_FADE_CENTRE_MS = 200f
+
+        /** Length of the border fade, in milliseconds of the forward transition. */
+        private const val BORDER_FADE_DURATION_MS = 160f
+
+        // Converted through the same easing the progress uses, so the window is centred on the
+        // requested time mark rather than on an approximated progress value.
+        private val BORDER_FADE_START = FastOutSlowInEasing.transform(
+            ((BORDER_FADE_CENTRE_MS - BORDER_FADE_DURATION_MS / 2f) / TOTAL_ANIM_MS)
+                .coerceIn(0f, 1f)
+        )
+        private val BORDER_FADE_END = FastOutSlowInEasing.transform(
+            ((BORDER_FADE_CENTRE_MS + BORDER_FADE_DURATION_MS / 2f) / TOTAL_ANIM_MS)
+                .coerceIn(0f, 1f)
+        )
     }
 }
 
 /**
  * Creates and remembers a [NowPlayingTransitionController] scoped to the current composition.
- * The drag range is set to 400dp, converted to pixels using the current density.
  */
 @Composable
 fun rememberNowPlayingTransitionController(): NowPlayingTransitionController {
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val dragRangePx = with(density) { 400.dp.toPx() }
-    return remember { NowPlayingTransitionController(scope, dragRangePx) }
+    return remember { NowPlayingTransitionController(scope) }
 }
