@@ -176,9 +176,8 @@ An application-level equalizer is not implemented.
 - **`app/src/main/kotlin/com/mosich/player/core/database/entity/PlaylistSongEntity.kt`** — Room entity for playlist–song membership and ordering.
 - **`app/src/main/kotlin/com/mosich/player/core/database/entity/SongEntity.kt`** — Room entity for indexed songs (MediaStore metadata and local tags).
 
-### `app/src/main/kotlin/com/mosich/player/core/datastore/`
-
-- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — DataStore-backed preferences (locale, tempo, pitch, vinyl mode, audio-processing engine, track sort criterion, onboarding completion, etc.).
+`app/src/main/kotlin/com/mosich/player/core/datastore/`
+`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt` — DataStore-backed preferences (onboarding completion, confirmed theme mode, locale, last scan timestamp, tempo, pitch, vinyl mode, audio-processing engine, track sort criterion and direction). Exposes reactive Flows, suspend setters and blocking reads used only at Activity startup.
 
 ### `app/src/main/kotlin/com/mosich/player/core/designsystem/`
 
@@ -191,8 +190,7 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/`
 
-`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/`
-`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt` — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, system bar configuration (always dark palette) and the Mosich theme.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt` — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, the palette of the active `ThemeMode`, and system bar icon appearance that follows that theme.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt` — Hex values of the three semantic palettes: `LightMosichColors`, `DarkMosichColors` and `NightMosichColors`. Values only; token meaning is documented in `MosichColors.kt`.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt` — Semantic color token contract (layers, borders, icons, text, actions, states, controls, status families), `LocalMosichColors` and the `MosichTheme.colors` accessor.
 `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt` — Material 3 theme definition. Maps the tokens of the selected `ThemeMode` onto a light or dark Material scheme, and provides `LocalThemeMode` and `LocalAppFontFamily`.

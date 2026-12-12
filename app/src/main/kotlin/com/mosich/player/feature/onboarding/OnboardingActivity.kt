@@ -2,6 +2,7 @@ package com.mosich.player.feature.onboarding
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import com.mosich.player.core.locale.LocaleManager
 import com.mosich.player.core.permissions.PermissionHandler
 import com.mosich.player.core.designsystem.configureEdgeToEdge
 import com.mosich.player.core.designsystem.theme.MosichAppHost
+import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.feature.onboarding.components.OnboardingBackdrop
 import com.mosich.player.feature.onboarding.state.OnboardingPhase
 import kotlinx.coroutines.launch
@@ -52,13 +54,18 @@ import javax.inject.Inject
  * The backdrop is a SIBLING of the phase content, so swapping phases never
  * rebuilds it and its animation keeps running uninterrupted.
  *
+ * Appearance:
+ * - The theme is resolved before setContent so the first Compose frame already
+ *   uses the right palette: the stored selection, or Dark/Light following the
+ *   system setting when the user has not confirmed a theme yet.
+ *
  * Splash handoff:
  * - The system splash is configured via Theme.Splash in resources (bg color
  *   matching the palette's bg token and the matching isotype drawable).
  * - installSplashScreen() keeps the splash visible until the first Compose
  *   frame has been drawn.
- * - setOnExitAnimationListener fades out the splash's iconView and removes
- *   the overlay. Since the backdrop and the Welcome isotype are already
+ * - setOnExitAnimationListener fades out the splash's iconView and removes the
+ *   overlay. Since the backdrop and the Welcome isotype are already
  *   composed underneath, the transition is perceived as a continuous reveal
  *   with no double logo.
  *
@@ -114,6 +121,9 @@ class OnboardingActivity : ComponentActivity() {
             }
         }
 
+        val systemIsDark = isSystemDark()
+        val initialTheme = preferences.getThemeModeBlocking()
+            ?: if (systemIsDark) ThemeMode.DARK else ThemeMode.LIGHT
         val currentLanguage = preferences.getLanguageBlocking()
 
         phase = savedInstanceState?.getString(KEY_PHASE)
@@ -121,7 +131,10 @@ class OnboardingActivity : ComponentActivity() {
             ?: defaultPhase()
 
         setContent {
-            MosichAppHost(currentLanguage = currentLanguage) {
+            MosichAppHost(
+                currentLanguage = currentLanguage,
+                currentTheme = initialTheme
+            ) {
                 Box(Modifier.fillMaxSize()) {
                     // Persistent layer: lives outside AnimatedContent so phase
                     // changes never restart the backdrop animation.
@@ -149,6 +162,10 @@ class OnboardingActivity : ComponentActivity() {
         !PermissionHandler.hasRequiredPermissions(this) -> OnboardingPhase.PERMISSIONS
         else -> OnboardingPhase.SCANNING
     }
+
+    private fun isSystemDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
 
     @Composable
     private fun OnboardingContent() {

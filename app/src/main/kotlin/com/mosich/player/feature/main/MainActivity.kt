@@ -1,6 +1,7 @@
 package com.mosich.player.feature.main
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +10,7 @@ import com.mosich.player.core.data.repository.AudioRepository
 import com.mosich.player.core.datastore.AppPreferences
 import com.mosich.player.core.designsystem.configureEdgeToEdge
 import com.mosich.player.core.designsystem.theme.MosichAppHost
+import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.core.locale.LocaleManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -19,6 +21,11 @@ import javax.inject.Inject
  *
  * Entry point and bridge between Android and the Compose UI. The logic of
  * each feature lives in its own files.
+ *
+ * Appearance:
+ * - The theme is resolved before setContent so the first Compose frame already
+ *   uses the right palette: the stored selection, or Dark/Light following the
+ *   system setting when the user has not confirmed a theme yet.
  *
  * Scan lifecycle:
  * - onStart(): registers the ContentObserver to detect changes in real time
@@ -48,10 +55,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         configureEdgeToEdge()
 
+        val systemIsDark = isSystemDark()
+        val initialTheme = preferences.getThemeModeBlocking()
+            ?: if (systemIsDark) ThemeMode.DARK else ThemeMode.LIGHT
         val currentLanguage = preferences.getLanguageBlocking()
 
         setContent {
-            MosichAppHost(currentLanguage = currentLanguage) {
+            MosichAppHost(
+                currentLanguage = currentLanguage,
+                currentTheme = initialTheme
+            ) {
                 MainScreen()
             }
         }
@@ -77,4 +90,8 @@ class MainActivity : ComponentActivity() {
         // Unregister the observer when the app goes to the background.
         audioRepository.unregisterContentObserver()
     }
+
+    private fun isSystemDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
 }

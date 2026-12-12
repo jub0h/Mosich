@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.mosich.player.core.designsystem.theme.ThemeMode
 import com.mosich.player.core.model.SortCriterion
 import com.mosich.player.core.model.SortDirection
 import com.mosich.player.core.playback.AudioProcessingEngine
@@ -29,6 +30,7 @@ private val Context.twedMusicDataStore by preferencesDataStore(name = "twedmusic
  *
  * Stores:
  * - Whether the initial setup (Splash) was completed.
+ * - The theme confirmed by the user.
  * - The language chosen by the user.
  * - The timestamp (epoch seconds) of the last MediaStore scan, used by the
  *   incremental scan mechanism.
@@ -48,6 +50,19 @@ class AppPreferences @Inject constructor(
     val setupCompleted: Flow<Boolean> =
         context.twedMusicDataStore.data.map { prefs ->
             prefs[KEY_SETUP_COMPLETED] ?: false
+        }
+
+    /**
+     * Theme confirmed by the user; null when not chosen yet.
+     *
+     * A null value lets each Activity resolve the initial theme from the
+     * system light/dark setting instead of forcing a fixed palette.
+     */
+    val themeMode: Flow<ThemeMode?> =
+        context.twedMusicDataStore.data.map { prefs ->
+            prefs[KEY_THEME_MODE]?.let { name ->
+                runCatching { ThemeMode.valueOf(name) }.getOrNull()
+            }
         }
 
     /** Resolved language code (Spanish by default). */
@@ -132,6 +147,20 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /**
+     * Stores the confirmed theme, or clears the selection when [mode] is null so
+     * the next startup follows the system setting again.
+     */
+    suspend fun setThemeMode(mode: ThemeMode?) {
+        context.twedMusicDataStore.edit { prefs ->
+            if (mode == null) {
+                prefs.remove(KEY_THEME_MODE)
+            } else {
+                prefs[KEY_THEME_MODE] = mode.name
+            }
+        }
+    }
+
     suspend fun setLanguage(code: String) {
         context.twedMusicDataStore.edit { prefs ->
             prefs[KEY_LANGUAGE] = code
@@ -195,11 +224,15 @@ class AppPreferences @Inject constructor(
     fun isSetupCompletedBlocking(): Boolean =
         runBlocking { setupCompleted.first() }
 
+    fun getThemeModeBlocking(): ThemeMode? =
+        runBlocking { themeMode.first() }
+
     fun getLanguageBlocking(): String =
         runBlocking { language.first() }
 
     companion object {
         private val KEY_SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_LANGUAGE = stringPreferencesKey("language")
         private val KEY_LAST_SCAN_SECONDS = longPreferencesKey("last_scan_seconds")
         private val KEY_PLAYBACK_TEMPO = doublePreferencesKey("playback_tempo")
