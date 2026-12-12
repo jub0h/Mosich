@@ -22,9 +22,10 @@ This document describes the repository structure and the responsibility of each 
 | `app/src/main/kotlin/.../feature/` | Application features: main shell, onboarding, playback, search and library tabs. |
 | `app/src/main/jni/` | C/C++ JNI bridge between Kotlin and the embedded libmpv engine. |
 | `third-party/` | Vendored upstream sources (mpv, mpv-android helpers and Rubber Band Library) and Android build scripts; excluded from this project-owned file inventory. Top-level folders only: `mpv-0.42.0/`, `mpv-android/`, `rubberband-4.0.0/`. |
-| `app/src/main/jniLibs/` | Prebuilt native shared libraries packaged for supported Android ABIs. |
+| `app/src/main/jniLibs/` | Prebuilt native shared libraries packaged for supported Android ABIs (`arm64-v8a`, `armeabi-v7a`). |
 | `app/src/main/res/` | Android drawable, font, launcher, string and theme resources. |
 | `gradle/` | Gradle Wrapper files and centralized dependency version catalog. |
+| `docs/architecture/` | Repository structure inventory (this document and its Spanish translation). |
 
 ## Playback engine status
 
@@ -93,12 +94,8 @@ An application-level equalizer is not implemented.
 
 ### `app/`
 
-- **`app/build.gradle.kts`** — Application-module Gradle build script (dependencies, native packaging, Compose, Room, Media3, etc.).
+- **`app/build.gradle.kts`** — Application-module Gradle build script (dependencies, native packaging, Compose, Room, Media3, Hilt, etc.).
 - **`app/proguard-rules.pro`** — Contains R8/ProGuard rules applied during optimized Android builds.
-
-### `app/keystore/`
-
-- **`app/keystore/.gitkeep`** — Keeps this otherwise empty directory present in version control.
 
 ### `app/src/main/`
 
@@ -126,8 +123,8 @@ An application-level equalizer is not implemented.
 - **`app/src/main/jniLibs/arm64-v8a/libavformat.so`** — Bundled native shared library `libavformat.so` for the `arm64-v8a` ABI.
 - **`app/src/main/jniLibs/arm64-v8a/libavutil.so`** — Bundled native shared library `libavutil.so` for the `arm64-v8a` ABI.
 - **`app/src/main/jniLibs/arm64-v8a/libc++_shared.so`** — Bundled native shared library `libc++_shared.so` for the `arm64-v8a` ABI.
-- **`app/src/main/jniLibs/arm64-v8a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `arm64-v8a` ABI (libmpv runtime).
-- **`app/src/main/jniLibs/arm64-v8a/libplayer.so`** — Bundled native shared library `libplayer.so` for the `arm64-v8a` ABI (project JNI bridge).
+- **`app/src/main/jniLibs/arm64-v8a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `arm64-v8a` ABI.
+- **`app/src/main/jniLibs/arm64-v8a/libplayer.so`** — Bundled native shared library `libplayer.so` (project JNI bridge) for the `arm64-v8a` ABI.
 - **`app/src/main/jniLibs/arm64-v8a/libswresample.so`** — Bundled native shared library `libswresample.so` for the `arm64-v8a` ABI.
 - **`app/src/main/jniLibs/arm64-v8a/libswscale.so`** — Bundled native shared library `libswscale.so` for the `arm64-v8a` ABI.
 
@@ -139,265 +136,241 @@ An application-level equalizer is not implemented.
 - **`app/src/main/jniLibs/armeabi-v7a/libavformat.so`** — Bundled native shared library `libavformat.so` for the `armeabi-v7a` ABI.
 - **`app/src/main/jniLibs/armeabi-v7a/libavutil.so`** — Bundled native shared library `libavutil.so` for the `armeabi-v7a` ABI.
 - **`app/src/main/jniLibs/armeabi-v7a/libc++_shared.so`** — Bundled native shared library `libc++_shared.so` for the `armeabi-v7a` ABI.
-- **`app/src/main/jniLibs/armeabi-v7a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `armeabi-v7a` ABI (libmpv runtime).
-- **`app/src/main/jniLibs/armeabi-v7a/libplayer.so`** — Bundled native shared library `libplayer.so` for the `armeabi-v7a` ABI (project JNI bridge).
+- **`app/src/main/jniLibs/armeabi-v7a/libmpv.so`** — Bundled native shared library `libmpv.so` for the `armeabi-v7a` ABI.
+- **`app/src/main/jniLibs/armeabi-v7a/libplayer.so`** — Bundled native shared library `libplayer.so` (project JNI bridge) for the `armeabi-v7a` ABI.
 - **`app/src/main/jniLibs/armeabi-v7a/libswresample.so`** — Bundled native shared library `libswresample.so` for the `armeabi-v7a` ABI.
 - **`app/src/main/jniLibs/armeabi-v7a/libswscale.so`** — Bundled native shared library `libswscale.so` for the `armeabi-v7a` ABI.
 
 ### `app/src/main/kotlin/com/mosich/player/`
 
-- **`app/src/main/kotlin/com/mosich/player/MosichApp.kt`** — Application class; initializes dependency injection, locale and global app state.
+- **`app/src/main/kotlin/com/mosich/player/MosichApp.kt`** — Application class: Hilt entry point, locale bootstrap and application-scoped initialization.
 
 ### `app/src/main/kotlin/com/mosich/player/core/data/remote/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/data/remote/DeezerClient.kt`** — HTTP client used to fetch artist images from Deezer.
+- **`app/src/main/kotlin/com/mosich/player/core/data/remote/DeezerClient.kt`** — Lightweight HTTP client for Deezer public API lookups used by artist image resolution.
 
 ### `app/src/main/kotlin/com/mosich/player/core/data/repository/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/data/repository/ArtistImageRepository.kt`** — Resolves and caches remote artist images.
-- **`app/src/main/kotlin/com/mosich/player/core/data/repository/AudioRepository.kt`** — Indexes local music via MediaStore, applies the duration gate and exposes the library.
-- **`app/src/main/kotlin/com/mosich/player/core/data/repository/CoverRepository.kt`** — Extracts and caches embedded album artwork.
-- **`app/src/main/kotlin/com/mosich/player/core/data/repository/PlaybackHistoryRepository.kt`** — Persists and queries playback history and play statistics.
-- **`app/src/main/kotlin/com/mosich/player/core/data/repository/PlaylistRepository.kt`** — Manages user playlists and their song membership.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/ArtistImageRepository.kt`** — Resolves and caches artist images (local covers and remote Deezer fallback).
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/AudioRepository.kt`** — Indexes the device music library from MediaStore, observes content changes and exposes reactive song Flows; applies the 5-second minimum duration gate.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/CoverRepository.kt`** — Loads and caches embedded/album artwork for tracks and albums.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/PlaybackHistoryRepository.kt`** — Records playback events and exposes aggregate statistics, top artists/tracks and recent songs as reactive Flows. Treats play statistics as user data preserved across versions.
+- **`app/src/main/kotlin/com/mosich/player/core/data/repository/PlaylistRepository.kt`** — Manages user playlists (CRUD, membership, ordering) through `PlaylistDao`/`SongDao` and exposes a reactive Flow of domain `Playlist` models. Treats playlists as user data.
 
 ### `app/src/main/kotlin/com/mosich/player/core/database/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/database/AppDatabase.kt`** — Room database definition and version.
-- **`app/src/main/kotlin/com/mosich/player/core/database/ArtistDao.kt`** — Data-access object for artist entities.
-- **`app/src/main/kotlin/com/mosich/player/core/database/ArtistEntity.kt`** — Room entity for artists.
-- **`app/src/main/kotlin/com/mosich/player/core/database/PlayStatsDao.kt`** — Data-access object for play statistics.
-- **`app/src/main/kotlin/com/mosich/player/core/database/PlayStatsEntity.kt`** — Room entity for play statistics.
-- **`app/src/main/kotlin/com/mosich/player/core/database/PlaylistDao.kt`** — Data-access object for playlists.
-- **`app/src/main/kotlin/com/mosich/player/core/database/PlaylistEntity.kt`** — Room entity for playlists.
-- **`app/src/main/kotlin/com/mosich/player/core/database/PlaylistSongEntity.kt`** — Room entity for playlist–song membership.
-- **`app/src/main/kotlin/com/mosich/player/core/database/SongDao.kt`** — Data-access object for songs.
-- **`app/src/main/kotlin/com/mosich/player/core/database/SongEntity.kt`** — Room entity for songs.
+- **`app/src/main/kotlin/com/mosich/player/core/database/AppDatabase.kt`** — Room database definition (version 1 baseline). Documents the two-stage schema policy: pre-release schema changes are folded into version 1; post-release changes must ship real Migrations to preserve user data.
+
+### `app/src/main/kotlin/com/mosich/player/core/database/dao/`
+
+- **`app/src/main/kotlin/com/mosich/player/core/database/dao/ArtistDao.kt`** — Data-access object for artist entities.
+- **`app/src/main/kotlin/com/mosich/player/core/database/dao/PlayStatsDao.kt`** — Data-access object for play statistics and aggregate queries.
+- **`app/src/main/kotlin/com/mosich/player/core/database/dao/PlaylistDao.kt`** — Data-access object for playlists and playlist–song membership.
+- **`app/src/main/kotlin/com/mosich/player/core/database/dao/SongDao.kt`** — Data-access object for song entities.
+
+### `app/src/main/kotlin/com/mosich/player/core/database/entity/`
+
+- **`app/src/main/kotlin/com/mosich/player/core/database/entity/ArtistEntity.kt`** — Room entity for artists.
+- **`app/src/main/kotlin/com/mosich/player/core/database/entity/PlayStatsEntity.kt`** — Room entity for per-track play statistics.
+- **`app/src/main/kotlin/com/mosich/player/core/database/entity/PlaylistEntity.kt`** — Room entity for user playlists.
+- **`app/src/main/kotlin/com/mosich/player/core/database/entity/PlaylistSongEntity.kt`** — Room entity for playlist–song membership and ordering.
+- **`app/src/main/kotlin/com/mosich/player/core/database/entity/SongEntity.kt`** — Room entity for indexed songs (MediaStore metadata and local tags).
 
 ### `app/src/main/kotlin/com/mosich/player/core/datastore/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — DataStore-backed preferences (locale, tempo, pitch, vinyl mode, audio-processing engine, etc.).
+- **`app/src/main/kotlin/com/mosich/player/core/datastore/AppPreferences.kt`** — DataStore-backed preferences (locale, tempo, pitch, vinyl mode, audio-processing engine, track sort criterion, onboarding completion, etc.).
 
 ### `app/src/main/kotlin/com/mosich/player/core/designsystem/`
 
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/EdgeToEdge.kt`** — Edge-to-edge window configuration helpers.
+
+### `app/src/main/kotlin/com/mosich/player/core/designsystem/components/`
+
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/PlaylistRow.kt`** — Shared playlist row composable.
 - **`app/src/main/kotlin/com/mosich/player/core/designsystem/components/TrackRow.kt`** — Shared track row composable.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt`** — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, system bar configuration (always dark palette) and the Mosich theme.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt`** — Color tokens.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt`** — Mosich-specific color palette.
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt`** — Material 3 theme definition (always dark scheme mapped from MosichColors).
-- **`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt`** — Typography definitions (IBM Plex Sans / Arabic).
+
+### `app/src/main/kotlin/com/mosich/player/core/designsystem/theme/`
+
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/`
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/AppHost.kt` — Application host composable that wraps activity content, providing layout direction (RTL/LTR), language-aware typography, system bar configuration (always dark palette) and the Mosich theme.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Color.kt` — Hex values of the three semantic palettes: `LightMosichColors`, `DarkMosichColors` and `NightMosichColors`. Values only; token meaning is documented in `MosichColors.kt`.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/MosichColors.kt` — Semantic color token contract (layers, borders, icons, text, actions, states, controls, status families), `LocalMosichColors` and the `MosichTheme.colors` accessor.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Theme.kt` — Material 3 theme definition. Maps the tokens of the selected `ThemeMode` onto a light or dark Material scheme, and provides `LocalThemeMode` and `LocalAppFontFamily`.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/ThemeMode.kt` — Enum of the three theme modes (LIGHT, DARK, NIGHT) with the cycle order anchored to the system theme. Its value names are the DataStore storage keys.
+`app/src/main/kotlin/com/mosich/player/core/designsystem/theme/Type.kt` — Typography definitions (IBM Plex Sans / Arabic).
 
 ### `app/src/main/kotlin/com/mosich/player/core/locale/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/locale/LocaleEntryPoint.kt`** — Entry point for locale-related dependency injection.
-- **`app/src/main/kotlin/com/mosich/player/core/locale/LocaleManager.kt`** — Manages application locale (Spanish, English, Arabic with RTL support).
+- **`app/src/main/kotlin/com/mosich/player/core/locale/LocaleEntryPoint.kt`** — Early locale application entry point used before the full application graph is available.
+- **`app/src/main/kotlin/com/mosich/player/core/locale/LocaleManager.kt`** — Manages the active application locale and layout direction.
 
 ### `app/src/main/kotlin/com/mosich/player/core/model/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/model/Album.kt`** — Domain model for albums.
-- **`app/src/main/kotlin/com/mosich/player/core/model/Playlist.kt`** — Domain model for playlists.
-- **`app/src/main/kotlin/com/mosich/player/core/model/Song.kt`** — Domain model for songs.
+- **`app/src/main/kotlin/com/mosich/player/core/model/Album.kt`** — Domain model for an album.
+- **`app/src/main/kotlin/com/mosich/player/core/model/Playlist.kt`** — Domain model for a user playlist (including ordered membership).
+- **`app/src/main/kotlin/com/mosich/player/core/model/Song.kt`** — Domain model for a library track.
+- **`app/src/main/kotlin/com/mosich/player/core/model/TrackSort.kt`** — Sort criteria (`SortCriterion`) and direction used by the tracks list; persisted through preferences without coupling core to the feature layer.
 
 ### `app/src/main/kotlin/com/mosich/player/core/permissions/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/permissions/PermissionHandler.kt`** — Handles runtime permission requests (audio, notifications).
+- **`app/src/main/kotlin/com/mosich/player/core/permissions/PermissionHandler.kt`** — Helpers for requesting and observing media/storage permissions required by library indexing.
 
 ### `app/src/main/kotlin/com/mosich/player/core/playback/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingEngine.kt`** — Enum of selectable tempo/pitch engines (`SCALETEMPO2`, `RUBBERBAND_R3`) with stable storage keys.
-- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingSheet.kt`** — Bottom-sheet UI for audio-processing controls.
-- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingStatus.kt`** — Status model for the audio-processing layer.
-- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingViewModel.kt`** — ViewModel that drives the audio-processing sheet and persists user choices.
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingEngine.kt`** — Enum of selectable audio-processing engines (`SCALETEMPO2`, `RUBBERBAND_R3`).
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingSheet.kt`** — Bottom-sheet UI for tempo, pitch, vinyl mode and engine selection.
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingStatus.kt`** — Runtime status of the selected processing engine (availability / fallback).
+- **`app/src/main/kotlin/com/mosich/player/core/playback/AudioProcessingViewModel.kt`** — ViewModel that binds preferences and engine status to the audio-processing UI.
 
 ### `app/src/main/kotlin/com/mosich/player/core/util/`
 
-- **`app/src/main/kotlin/com/mosich/player/core/util/FileDescriptorHelper.kt`** — Helpers for obtaining file descriptors from content URIs for native playback.
+- **`app/src/main/kotlin/com/mosich/player/core/util/FileDescriptorHelper.kt`** — Helpers for obtaining file descriptors / content URIs suitable for the native playback path.
 
 ### `app/src/main/kotlin/com/mosich/player/di/`
 
-- **`app/src/main/kotlin/com/mosich/player/di/DatabaseModule.kt`** — Hilt/Dagger module that provides the Room database and DAOs.
+- **`app/src/main/kotlin/com/mosich/player/di/DatabaseModule.kt`** — Hilt module that provides the Room `AppDatabase` instance (everything else uses constructor injection).
 
 ### `app/src/main/kotlin/com/mosich/player/feature/main/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/main/MainActivity.kt`** — Main activity that hosts the Compose navigation shell.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt`** — Root Compose screen with bottom navigation and content slots.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt`** — Enumeration of the bottom-navigation tabs.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/components/BottomNavigationPanel.kt`** — Bottom navigation bar composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/MainActivity.kt`** — Main activity hosting the Compose navigation shell after onboarding.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt`** — Root composable for the main tabbed shell (home, tracks, albums, artists, playlists) plus mini-player.
+- **`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt`** — Enumeration of the primary bottom-navigation tabs.
+
+### `app/src/main/kotlin/com/mosich/player/feature/main/components/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/main/components/BottomNavigationPanel.kt`** — Bottom navigation panel composable.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/onboarding/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingScreen.kt`** — Loading screen shown while the library is indexed.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingViewModel.kt`** — ViewModel for the loading/indexing phase.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/OnboardingActivity.kt`** — Activity that hosts the onboarding flow.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupScreen.kt`** — Setup screen (permissions, initial preferences).
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingScreen.kt`** — Loading / library-scan screen shown during first-run indexing.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/LoadingViewModel.kt`** — ViewModel driving the loading / indexing progress UI.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/OnboardingActivity.kt`** — Activity that hosts the welcome / setup / loading flow before the main shell.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupScreen.kt`** — Setup screen for permissions and initial preferences.
 - **`app/src/main/kotlin/com/mosich/player/feature/onboarding/SetupViewModel.kt`** — ViewModel for the setup screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/WelcomeScreen.kt`** — Welcome screen of the onboarding flow.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/CapsuleButton.kt`** — Capsule-style button used in onboarding.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/OnboardingBackdrop.kt`** — Backdrop visual for onboarding screens.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/WelcomeScreen.kt`** — Welcome / branding screen of the onboarding flow.
+
+### `app/src/main/kotlin/com/mosich/player/feature/onboarding/components/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/CapsuleButton.kt`** — Capsule-shaped primary button used in onboarding.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/OnboardingBackdrop.kt`** — Decorative backdrop for onboarding screens.
 - **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/SetupCard.kt`** — Card component used on the setup screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/TypewriterText.kt`** — Typewriter-style text animation composable.
-- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/state/OnboardingPhase.kt`** — Enumeration of onboarding phases.
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/components/TypewriterText.kt`** — Typewriter-style animated text composable.
+
+### `app/src/main/kotlin/com/mosich/player/feature/onboarding/state/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/onboarding/state/OnboardingPhase.kt`** — Sealed / enum representation of onboarding phases.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/playback/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/PlaybackController.kt`** — High-level controller that coordinates playback actions with the service and UI.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/SongMediaItems.kt`** — Helpers that convert domain songs into Media3 `MediaItem`s.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapter that implements the Media3 `Player` contract on top of libmpv (including tempo, pitch, vinyl mode and engine selection).
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/service/PlaybackService.kt`** — Media3 media-library service/session that owns background playback.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/MiniPlayer.kt`** — Compact mini-player composable shown above the bottom navigation.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingScreen.kt`** — Full now-playing screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/PlayerViewModel.kt`** — ViewModel that exposes playback state and commands to the UI.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/PlaybackController.kt`** — High-level playback controller used by the UI layer to issue play/pause/seek/queue commands.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/SongMediaItems.kt`** — Helpers that map domain `Song` models to Media3 `MediaItem`s.
+
+### `app/src/main/kotlin/com/mosich/player/feature/playback/engine/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/engine/MpvPlayerAdapter.kt`** — Adapts the libmpv JNI surface to the Media3 `Player` contract (tempo, pitch, vinyl mode, Rubber Band engine selection).
+
+### `app/src/main/kotlin/com/mosich/player/feature/playback/service/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/service/PlaybackService.kt`** — Media3 media-library service / session that owns the player, handles media buttons, notifications and coordination with `AppPreferences`.
+
+### `app/src/main/kotlin/com/mosich/player/feature/playback/ui/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/MiniPlayer.kt`** — Compact mini-player bar shown above the bottom navigation.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingScreen.kt`** — Full-screen now-playing UI.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingTransitionController.kt`** — Coordinates the transition between mini-player and full now-playing screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/PlayerViewModel.kt`** — ViewModel backing the now-playing and mini-player UI.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/search/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/search/SearchScreen.kt`** — Search screen composable.
-- **`app/src/main/kotlin/com/mosich/player/feature/search/SearchViewModel.kt`** — ViewModel that powers search queries against the local library.
+- **`app/src/main/kotlin/com/mosich/player/feature/search/SearchScreen.kt`** — Search UI across the local library.
+- **`app/src/main/kotlin/com/mosich/player/feature/search/SearchViewModel.kt`** — ViewModel for local library search.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/albums/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumDetailScreen.kt`** — Album detail screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumsScreen.kt`** — Albums list screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumsViewModel.kt`** — ViewModel for the albums tab.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumCard.kt`** — Album card composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumDetailScreen.kt`** — Album detail screen (artwork, track list, play actions).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumsScreen.kt`** — Albums tab grid/list.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/AlbumsViewModel.kt`** — ViewModel for the albums tab and album detail.
+
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumCard.kt`** — Album card composable for the albums grid.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumDetailTopBar.kt`** — Top bar for the album detail screen.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumDetailTrackRow.kt`** — Track row used inside album detail.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumHeroCard.kt`** — Hero card for album detail.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/albums/components/AlbumHeroCard.kt`** — Large hero card for album artwork on the detail screen.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/artists/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/ArtistsScreen.kt`** — Artists list screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/ArtistsScreen.kt`** — Artists tab.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/ArtistsViewModel.kt`** — ViewModel for the artists tab.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/components/ArtistCircle.kt`** — Circular artist avatar composable.
+
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/artists/components/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/artists/components/ArtistCircle.kt`** — Circular artist avatar / tile composable.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/home/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeScreen.kt`** — Home tab screen.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeScreen.kt`** — Home tab (hero carousel, recent, stats, resume, shuffle-all).
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/HomeViewModel.kt`** — ViewModel for the home tab.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeAlbumCard.kt`** — Album card used on the home screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeArtistCard.kt`** — Artist card used on the home screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeBrandHeader.kt`** — Branded header with isotype/wordmark and animated title for the home screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroBlurBands.kt`** — Blur and band effects used by the home hero carousel.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroCarousel.kt`** — Horizontal pager carousel that displays the home hero cards.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroPage.kt`** — Individual page composable inside the home hero carousel.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroScrollEfect.kt`** — Scroll-linked zoom, follow and visual effects for the home hero.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroWipe.kt`** — Wipe/transition effects for the home hero carousel.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeRecentTrackRow.kt`** — Recent-track row used on the home screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeSectionHeader.kt`** — Section header used on the home screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeTrackCard.kt`** — Track card used on the home screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/PlaylistCard.kt`** — Playlist card used on the home screen.
+
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeAlbumCard.kt`** — Album card used on the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeArtistCard.kt`** — Artist card used on the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeBrandHeader.kt`** — Branding header on the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroBlurBands.kt`** — Blur-band decorative layers for the home hero.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroCarousel.kt`** — Hero carousel composable.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroPage.kt`** — Single page of the home hero carousel.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroScrollEfect.kt`** — Scroll-driven visual effect for the home hero (filename spelling as committed).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeHeroWipe.kt`** — Wipe transition effect for the home hero.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeRecentTrackRow.kt`** — Recent-track row on the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeSectionHeader.kt`** — Section header used across home sections.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/HomeTrackCard.kt`** — Track card used on the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/PlaylistCard.kt`** — Playlist card used on the home tab.
 - **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ResumeCard.kt`** — “Resume listening” card.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ShuffleAllButton.kt`** — Shuffle-all-library button.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/StatsPanel.kt`** — Playback-statistics panel.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/model/HeroHeroItem.kt`** — Immutable model for a single card in the home hero carousel (supports tracks and future editorial content).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/ShuffleAllButton.kt`** — Shuffle-all control on the home tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/components/StatsPanel.kt`** — Listening statistics panel.
+
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/home/model/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/home/model/HeroHeroItem.kt`** — Model for an item shown in the home hero carousel.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/PlaylistScreen.kt`** — Playlists tab screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/PlaylistViewModel.kt`** — ViewModel for the playlists tab.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/PlaylistScreen.kt`** — Playlists tab and playlist detail UI.
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/playlist/PlaylistViewModel.kt`** — ViewModel for playlist listing and detail.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Tracks tab screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel for the tracks tab.
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksHeader.kt`** — Header composable for the tracks tab (title, count, blur effects).
-- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksSortMenu.kt`** — Sort menu composable for the tracks tab (options for sorting by title, artist, album, duration, etc., with ascending/descending indicators).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksScreen.kt`** — Tracks tab (sortable library list).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/TracksViewModel.kt`** — ViewModel for the tracks tab (sorting, filtering, playback actions).
+
+### `app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/`
+
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksHeader.kt`** — Header for the tracks list (count, sort trigger).
+- **`app/src/main/kotlin/com/mosich/player/feature/tabs/tracks/components/TracksSortMenu.kt`** — Sort menu / popover for the tracks list.
 
 ### `app/src/main/kotlin/is/xyz/mpv/`
 
-- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Kotlin-facing JNI API for libmpv (lifecycle, commands, properties, observers).
-
-### `app/src/main/res/drawable-night/`
-
-- **`app/src/main/res/drawable-night/ic_mosich_splash.xml`** — Night-mode splash isotype drawable.
+- **`app/src/main/kotlin/is/xyz/mpv/MPVLib.kt`** — Kotlin-facing JNI API for libmpv (commands, properties, event and log observers).
 
 ### `app/src/main/res/drawable/`
 
-- **`app/src/main/res/drawable/ic_album_filled.xml`** — Filled album icon.
-- **`app/src/main/res/drawable/ic_album_outline.xml`** — Outline album icon.
-- **`app/src/main/res/drawable/ic_app_logo.xml`** — Application logo drawable.
-- **`app/src/main/res/drawable/ic_arrow_back_ios.xml`** — Back-arrow icon.
-- **`app/src/main/res/drawable/ic_arrow_forward_ios.xml`** — Forward-arrow icon.
-- **`app/src/main/res/drawable/ic_arrow_downward.xml`** — Downward arrow icon (used for sort direction).
-- **`app/src/main/res/drawable/ic_arrow_upward.xml`** — Upward arrow icon (used for sort direction).
-- **`app/src/main/res/drawable/ic_artist_filled.xml`** — Filled artist icon.
-- **`app/src/main/res/drawable/ic_artist_outline.xml`** — Outline artist icon.
-- **`app/src/main/res/drawable/ic_battery_full.xml`** — Battery icon.
-- **`app/src/main/res/drawable/ic_block_outline.xml`** — Block/outline icon.
-- **`app/src/main/res/drawable/ic_bluetooth.xml`** — Bluetooth icon.
-- **`app/src/main/res/drawable/ic_brightness3_filled.xml`** — Brightness/night icon.
-- **`app/src/main/res/drawable/ic_cancel_filled.xml`** — Cancel/close icon.
-- **`app/src/main/res/drawable/ic_check.xml`** — Check icon.
-- **`app/src/main/res/drawable/ic_check_circle_filled.xml`** — Filled check-circle icon.
-- **`app/src/main/res/drawable/ic_chevron_left.xml`** — Chevron-left icon.
-- **`app/src/main/res/drawable/ic_chevron_right.xml`** — Chevron-right icon.
-- **`app/src/main/res/drawable/ic_circle_filled.xml`** — Filled circle icon.
-- **`app/src/main/res/drawable/ic_code.xml`** — Code icon.
-- **`app/src/main/res/drawable/ic_dark_mode_filled.xml`** — Dark-mode icon.
-- **`app/src/main/res/drawable/ic_earbud2_filled.xml`** — Earbud icon.
-- **`app/src/main/res/drawable/ic_edit_audio.xml`** — Edit-audio / processing icon.
-- **`app/src/main/res/drawable/ic_equalizer.xml`** — Equalizer icon.
-- **`app/src/main/res/drawable/ic_favorite_filled.xml`** — Filled favorite icon.
-- **`app/src/main/res/drawable/ic_favorite_outline.xml`** — Outline favorite icon.
-- **`app/src/main/res/drawable/ic_folder_filled.xml`** — Folder icon.
-- **`app/src/main/res/drawable/ic_headphones_filled.xml`** — Headphones icon.
-- **`app/src/main/res/drawable/ic_home_filled.xml`** — Filled home icon.
-- **`app/src/main/res/drawable/ic_home_outline.xml`** — Outline home icon.
-- **`app/src/main/res/drawable/ic_info_filled.xml`** — Info icon.
-- **`app/src/main/res/drawable/ic_language.xml`** — Language icon.
-- **`app/src/main/res/drawable/ic_launcher_background.xml`** — Launcher background layer.
-- **`app/src/main/res/drawable/ic_launcher_foreground.xml`** — Launcher foreground layer.
-- **`app/src/main/res/drawable/ic_light_mode_filled.xml`** — Light-mode icon.
-- **`app/src/main/res/drawable/ic_lyrics_filled.xml`** — Filled lyrics icon.
-- **`app/src/main/res/drawable/ic_lyrics_outline.xml`** — Outline lyrics icon.
-- **`app/src/main/res/drawable/ic_menu.xml`** — Menu icon.
-- **`app/src/main/res/drawable/ic_mode_night_filled.xml`** — Night-mode icon.
-- **`app/src/main/res/drawable/ic_more_horiz.xml`** — Horizontal more icon.
-- **`app/src/main/res/drawable/ic_more_vert.xml`** — Vertical more icon.
-- **`app/src/main/res/drawable/ic_mosich_isotype.xml`** — Mosich isotype vector drawable.
-- **`app/src/main/res/drawable/ic_mosich_splash.xml`** — Splash isotype drawable.
-- **`app/src/main/res/drawable/ic_music_note2.xml`** — Music-note icon variant.
-- **`app/src/main/res/drawable/ic_music_note_filled.xml`** — Filled music-note icon.
-- **`app/src/main/res/drawable/ic_music_note_outline.xml`** — Outline music-note icon.
-- **`app/src/main/res/drawable/ic_notifications_filled.xml`** — Notifications icon.
-- **`app/src/main/res/drawable/ic_pause_circle_filled.xml`** — Pause-circle icon.
-- **`app/src/main/res/drawable/ic_pause_filled.xml`** — Pause icon.
-- **`app/src/main/res/drawable/ic_play_arrow_filled.xml`** — Play-arrow icon.
-- **`app/src/main/res/drawable/ic_play_circle_filled.xml`** — Play-circle icon.
-- **`app/src/main/res/drawable/ic_playlist_play.xml`** — Playlist-play icon.
-- **`app/src/main/res/drawable/ic_queue_music.xml`** — Queue-music icon.
-- **`app/src/main/res/drawable/ic_radio_button_checked.xml`** — Checked radio-button icon.
-- **`app/src/main/res/drawable/ic_radio_button_unchecked.xml`** — Unchecked radio-button icon.
-- **`app/src/main/res/drawable/ic_repeat.xml`** — Repeat icon.
-- **`app/src/main/res/drawable/ic_repeat_one.xml`** — Repeat-one icon.
-- **`app/src/main/res/drawable/ic_search.xml`** — Search icon.
-- **`app/src/main/res/drawable/ic_security.xml`** — Security icon.
-- **`app/src/main/res/drawable/ic_settings_filled.xml`** — Settings icon.
-- **`app/src/main/res/drawable/ic_shuffle.xml`** — Shuffle icon.
-- **`app/src/main/res/drawable/ic_sort.xml`** — Sort icon.
-- **`app/src/main/res/drawable/ic_sort_arrow.xml`** — Sort-arrow icon.
-- **`app/src/main/res/drawable/ic_skip_next_filled.xml`** — Skip-next icon.
-- **`app/src/main/res/drawable/ic_skip_previous_filled.xml`** — Skip-previous icon.
-- **`app/src/main/res/drawable/ic_timer_filled.xml`** — Timer icon.
-- **`app/src/main/res/drawable/media3_notification_small_icon.xml`** — Small icon used by Media3 notifications.
+Vector drawables used throughout the UI (navigation icons, playback controls, branding marks, system-status indicators and list affordances). Notable entries include `ic_mosich_isotype.xml`, `ic_mosich_splash.xml`, `ic_app_logo.xml`, `ic_launcher_foreground.xml`, `ic_launcher_background.xml` and the full set of filled/outline control icons.
+
+### `app/src/main/res/drawable-night/`
+
+- **`app/src/main/res/drawable-night/ic_mosich_splash.xml`** — Night-qualified splash isotype drawable.
 
 ### `app/src/main/res/font/`
 
-- **`app/src/main/res/font/ibmplexsans_bold.otf`** — IBM Plex Sans Bold.
-- **`app/src/main/res/font/ibmplexsans_bold_italic.otf`** — IBM Plex Sans Bold Italic.
-- **`app/src/main/res/font/ibmplexsans_medium.otf`** — IBM Plex Sans Medium.
-- **`app/src/main/res/font/ibmplexsans_medium_italic.otf`** — IBM Plex Sans Medium Italic.
-- **`app/src/main/res/font/ibmplexsans_regular.otf`** — IBM Plex Sans Regular.
-- **`app/src/main/res/font/ibmplexsans_regular_italic.otf`** — IBM Plex Sans Regular Italic.
-- **`app/src/main/res/font/ibmplexsans_semibold.otf`** — IBM Plex Sans SemiBold.
-- **`app/src/main/res/font/ibmplexsans_semibold_italic.otf`** — IBM Plex Sans SemiBold Italic.
-- **`app/src/main/res/font/ibmplexsans_text.otf`** — IBM Plex Sans Text.
-- **`app/src/main/res/font/ibmplexsans_text_italic.otf`** — IBM Plex Sans Text Italic.
-- **`app/src/main/res/font/ibmplexsansarabic_bold.otf`** — IBM Plex Sans Arabic Bold.
-- **`app/src/main/res/font/ibmplexsansarabic_medium.otf`** — IBM Plex Sans Arabic Medium.
-- **`app/src/main/res/font/ibmplexsansarabic_regular.otf`** — IBM Plex Sans Arabic Regular.
-- **`app/src/main/res/font/ibmplexsansarabic_semibold.otf`** — IBM Plex Sans Arabic SemiBold.
-- **`app/src/main/res/font/ibmplexsansarabic_text.otf`** — IBM Plex Sans Arabic Text.
+IBM Plex Sans (Latin) and IBM Plex Sans Arabic font families used by the design system:
+
+- `ibmplexsans_regular.otf`, `ibmplexsans_regular_italic.otf`
+- `ibmplexsans_medium.otf`, `ibmplexsans_medium_italic.otf`
+- `ibmplexsans_semibold.otf`, `ibmplexsans_semibold_italic.otf`
+- `ibmplexsans_bold.otf`, `ibmplexsans_bold_italic.otf`
+- `ibmplexsans_text.otf`, `ibmplexsans_text_italic.otf`
+- `ibmplexsansarabic_regular.otf`, `ibmplexsansarabic_medium.otf`, `ibmplexsansarabic_semibold.otf`, `ibmplexsansarabic_bold.otf`, `ibmplexsansarabic_text.otf`
 
 ### `app/src/main/res/mipmap-anydpi-v26/`
 
@@ -406,8 +379,8 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/res/values/`
 
-- **`app/src/main/res/values/strings.xml`** — Default (Spanish) string resources.
-- **`app/src/main/res/values/themes.xml`** — Default theme resources.
+- **`app/src/main/res/values/strings.xml`** — Default string resources.
+- **`app/src/main/res/values/themes.xml`** — Application theme resources.
 
 ### `app/src/main/res/values-ar/`
 
