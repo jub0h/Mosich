@@ -231,9 +231,9 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/main/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/main/MainActivity.kt`** — Main activity hosting the Compose navigation shell after onboarding.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt`** — Root composable for the main tabbed shell (home, tracks, albums, artists, playlists) plus mini-player.
-- **`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt`** — Enumeration of the primary bottom-navigation tabs.
+`app/src/main/kotlin/com/mosich/player/feature/main/MainActivity.kt` — Main activity hosting the Compose navigation shell after onboarding.
+`app/src/main/kotlin/com/mosich/player/feature/main/MainScreen.kt` — Root composable for the main tabbed shell (home, tracks, albums, artists, playlists) and the unified bottom surface. Owns the mini player presence animation (250 ms, clip + opacity, navigation never compressed), the shared cover layer with its presence fade, the tab content padding derived from the same value, and the wiring of the Now Playing transition.
+`app/src/main/kotlin/com/mosich/player/feature/main/NavTab.kt` — Enumeration of the primary bottom-navigation tabs.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/main/components/`
 
@@ -274,10 +274,10 @@ An application-level equalizer is not implemented.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/playback/ui/`
 
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/MiniPlayer.kt`** — Compact mini-player bar shown above the bottom navigation.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingScreen.kt`** — Full-screen now-playing UI.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingTransitionController.kt`** — Coordinates the transition between mini-player and full now-playing screen.
-- **`app/src/main/kotlin/com/mosich/player/feature/playback/ui/PlayerViewModel.kt`** — ViewModel backing the now-playing and mini-player UI.
+`app/src/main/kotlin/com/mosich/player/feature/playback/ui/MiniPlayer.kt` — Compact mini-player bar shown above the bottom navigation. Title and artist use the Medium weight to match `TrackRow`; transport buttons give a press response on the glyph only, keeping their 44dp touch area unchanged. Sized and revealed by `MainScreen`; owns no gestures.
+`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingScreen.kt` — Full-screen now-playing UI.
+`app/src/main/kotlin/com/mosich/player/feature/playback/ui/NowPlayingTransitionController.kt` — Coordinates the transition between mini-player and full now-playing screen.
+`app/src/main/kotlin/com/mosich/player/feature/playback/ui/PlayerViewModel.kt` — ViewModel backing the now-playing and mini-player UI.
 
 ### `app/src/main/kotlin/com/mosich/player/feature/search/`
 

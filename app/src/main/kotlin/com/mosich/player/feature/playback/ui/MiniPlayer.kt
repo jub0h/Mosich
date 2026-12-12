@@ -1,8 +1,11 @@
 package com.mosich.player.feature.playback.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +33,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,14 +65,23 @@ private val TitleToArtistSpacing = 4.dp
 private val ProgressBarHeight = 3.dp
 
 /**
+ * How far a transport glyph gives under the finger.
+ *
+ * Same value and spring as the Home hero pill, so every pressable control in
+ * Mosich answers with the same weight.
+ */
+private const val ButtonPressScale = 0.96f
+
+/**
  * Mini player inside the unified panel.
  *
  * Renders a 72dp tall full-width row (edge to edge) with:
  * - **Cover slot** (left, 52x52dp): reserves the space only. The cover art itself is drawn by the
  *   shared layer in MainScreen so it can travel continuously to Now Playing. Drawing a placeholder
  *   here would duplicate that shared layer, so this slot is intentionally empty.
- * - **Texts** (center): title (16sp) and artist (13sp) stacked with 4dp separation. Both truncate
- *   with ellipsis. Blank tags fall back to the localized unknown title/artist strings.
+ * - **Texts** (center): title (16sp) and artist (13sp) stacked with 4dp separation, both in the
+ *   Medium weight so the row reads exactly like TrackRow. Both truncate with ellipsis. Blank tags
+ *   fall back to the localized unknown title/artist strings.
  * - **Transport buttons** (right): skip previous, play/pause, skip next. Each is a 44dp square
  *   touch area with the glyph centered.
  * - **Progress bar** (bottom, edge-to-edge): a 3dp capsule with a track and a proportional fill.
@@ -79,11 +93,13 @@ private val ProgressBarHeight = 3.dp
  * @param onSkipPrevious Called when the skip previous button is tapped.
  * @param onSkipNext Called when the skip next button is tapped.
  * @param compactPhase Animation phase from 0f (fully visible) to 1f (fully hidden). Drives the
- *   vertical offset and opacity of the mini player content, progress bar included.
+ *   vertical offset and opacity of the mini player content, progress bar included. It belongs to
+ *   the Now Playing transition and is at rest (0f) while the mini player simply appears or leaves.
  * @param onCoverSlotBounds Reports the cover slot bounds in root coordinates. The caller must only
  *   accept this while the transition is at rest, because the slot is translated by [compactPhase]
  *   during the animation and that translation is included in the reported position.
- * @param modifier Optional Compose modifier.
+ * @param modifier Optional Compose modifier. The parent sizes and reveals this row; the internal
+ *   layout never moves on its own.
  */
 @Composable
 fun MiniPlayer(
@@ -163,7 +179,9 @@ fun MiniPlayer(
             ) {
                 Text(
                     text = titleText,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
                     color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -174,7 +192,8 @@ fun MiniPlayer(
                     text = artistText,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.sp,
-                        lineHeight = 16.sp
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium
                     ),
                     color = subtitleColor,
                     maxLines = 1,
@@ -236,6 +255,10 @@ fun MiniPlayer(
 
 /**
  * Transport button: 44dp square touch area with the glyph centered. No Material ripple.
+ *
+ * The press response scales ONLY the 28dp glyph, never the touch box: Compose hit testing follows
+ * graphicsLayer transformations, so scaling the box would shrink the touch area while the finger
+ * is down. The scale is read in the draw phase, so the animation does not recompose the row.
  */
 @Composable
 private fun MiniPlayerIconButton(
@@ -244,6 +267,12 @@ private fun MiniPlayerIconButton(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    val pressScale = animateFloatAsState(
+        targetValue = if (isPressed) ButtonPressScale else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        label = "miniPlayerButtonPress"
+    )
     val tint = MosichTheme.colors.icon.active.surface
     Box(
         modifier = Modifier
@@ -259,7 +288,13 @@ private fun MiniPlayerIconButton(
             painter = painterResource(id = iconRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier
+                .size(28.dp)
+                .graphicsLayer {
+                    val scale = pressScale.value
+                    scaleX = scale
+                    scaleY = scale
+                }
         )
     }
 }

@@ -1,25 +1,24 @@
 package com.mosich.player.feature.main
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -73,9 +74,19 @@ import com.mosich.player.feature.tabs.artists.ArtistsScreen
 import com.mosich.player.feature.tabs.home.HomeScreen
 import com.mosich.player.feature.tabs.playlist.PlaylistScreen
 import com.mosich.player.feature.tabs.tracks.TracksScreen
+import java.io.File
 
 private val BottomPanelTopCorner = 25.dp
 private val BottomPanelTopBorder = 1.dp
+
+/** Height of the bottom navigation panel, navigation-bar insets included. Never compressed. */
+private val NavigationPanelHeight = 130.dp
+
+/** Height of the mini player row (matches TrackRow). */
+private val MiniPlayerRowHeight = 72.dp
+
+/** Duration of the mini player presence expansion and contraction, in milliseconds. */
+private const val PresenceAnimMillis = 250
 
 /** Vertical travel that turns a drag into a trigger, in dp. */
 private val SwipeTriggerDistance = 80.dp
@@ -116,12 +127,25 @@ private const val CoverBorderAlpha = 0.35f
  * The unified bottom panel stretches up to Now Playing, driven by a single master progress:
  * height, corners, colour, the shared cover and both content layers all derive from it.
  *
+ * **Mini player presence**: a second, independent value (0 = navigation only, 1 = navigation plus
+ * mini player) animates over 250 ms in both directions. The bottom surface grows by exactly the
+ * mini player height, so it reads as the navigation bar stretching rather than a card landing on
+ * top of it. The navigation is a bottom-anchored sibling with its full height always available, so
+ * it is never compressed and never moves. The mini player row is composed at its full 72dp and
+ * anchored to its final position: only the clip edge and the opacity change, so nothing inside it
+ * slides or jumps when the animation ends. Retargeting an in-flight animation starts from the
+ * current value, so an interrupted appearance never restarts.
+ *
+ * This presence is orthogonal to the Now Playing transition: `compactPhase` is 0 while the panel
+ * is at rest, and the two opacities multiply instead of fighting.
+ *
  * **Shared cover**: one visual layer interpolates between the compact slot and the expanded slot.
  * Both rects are measured from the real layouts, so the cover lands exactly where Now Playing
  * reserves its space instead of on a hardcoded guess. The expanded slot is measured by
  * [NowPlayingCoverSlotProbe] at full window height, which makes the destination available before
  * the transition starts and removes any mid-flight correction. The compact slot is only sampled
- * at rest, because the mini player translates its content while fading out.
+ * at rest, because the mini player translates its content while fading out. The layer also fades
+ * with the mini player presence so it never pops in or out of the growing surface.
  *
  * **Image loading**: the Coil request is sized once to the largest side the cover will ever reach
  * and remembered, so the animation never issues a new request per frame.
@@ -160,11 +184,26 @@ fun MainScreen(
     // restart the detectors on every player state change.
     val isPlayerVisible by rememberUpdatedState(playerState.isVisible)
 
+    // Presence of the mini player, independent from the Now Playing progress.
+    val presence = remember { Animatable(0f) }
+
     // Collapse the panel when the player is no longer visible (e.g., after dismissAndStop).
     LaunchedEffect(playerState.isVisible) {
         if (!playerState.isVisible) {
             controller.collapse()
         }
+    }
+
+    // Animate the surface towards the new visibility. Cancelling this effect leaves the Animatable
+    // at its current value, so reversing mid-flight continues from there instead of snapping.
+    LaunchedEffect(playerState.isVisible) {
+        presence.animateTo(
+            targetValue = if (playerState.isVisible) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = PresenceAnimMillis,
+                easing = FastOutSlowInEasing
+            )
+        )
     }
 
     BoxWithConstraints(
@@ -173,7 +212,9 @@ fun MainScreen(
             .background(backgroundColor)
     ) {
         val fullHeight = maxHeight
-        val collapsedHeight = if (playerState.isVisible) 194.dp else 130.dp
+        val presenceFraction = presence.value
+        val miniRegionHeight = MiniPlayerRowHeight * presenceFraction
+        val collapsedHeight = NavigationPanelHeight + miniRegionHeight
         val screenWidth = maxWidth
         val screenHeight = maxHeight
         val statusBarsTop = WindowInsets.statusBars.getTop(density)
@@ -193,7 +234,8 @@ fun MainScreen(
         val cornerRadius = lerp(BottomPanelTopCorner, 0.dp, progress)
         val panelColor = lerp(surfaceVariant, backgroundColor, progress)
 
-        // List padding: always the collapsed one so the panel grows on top
+        // List padding follows the same presence value, so the tab content never jumps when the
+        // mini player appears or leaves. The panel still grows on top of it while expanding.
         val listBottomPadding = collapsedHeight
 
         AnimatedContent(
@@ -357,23 +399,24 @@ fun MainScreen(
             color = panelColor
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Collapsed layer: mini + nav
+                // Collapsed layer: mini + nav, as two bottom-anchored siblings. A Column would
+                // hand the navigation the leftover height and squeeze it while the mini player
+                // grows or shrinks, which is what used to move the nav icons.
                 if (progress < 0.99f) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                    ) {
-                        AnimatedVisibility(
-                            visible = playerState.isVisible,
-                            enter = expandVertically(
-                                animationSpec = tween(280),
-                                expandFrom = Alignment.Bottom
-                            ) + fadeIn(animationSpec = tween(280)),
-                            exit = shrinkVertically(
-                                animationSpec = tween(220),
-                                shrinkTowards = Alignment.Bottom
-                            ) + fadeOut(animationSpec = tween(220))
+                    // Mini player region: only its clip edge moves. The row inside keeps its full
+                    // 72dp composition height and its final position, so the cover, texts and
+                    // controls never slide and never jump when the animation finishes.
+                    if (presenceFraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(bottom = NavigationPanelHeight)
+                                .height(miniRegionHeight)
+                                // The layer must wrap the clip, not follow it, or the fade would
+                                // not apply to the clipped content.
+                                .graphicsLayer { alpha = presenceFraction }
+                                .clipToBounds()
                         ) {
                             MiniPlayer(
                                 state = playerState,
@@ -388,16 +431,24 @@ fun MainScreen(
                                     if (controller.progress == 0f) {
                                         compactCoverRect = bounds
                                     }
-                                }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .requiredHeight(MiniPlayerRowHeight)
                             )
                         }
-                        BottomNavigationPanel(
-                            selectedTab = selectedTab,
-                            onTabSelected = { selectedTab = it },
-                            compactPhase = controller.compactPhase,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
+
+                    // Navigation: bottom-anchored and last, so it always has its full height
+                    // available and keeps receiving touches on its own area.
+                    BottomNavigationPanel(
+                        selectedTab = selectedTab,
+                        onTabSelected = { selectedTab = it },
+                        compactPhase = controller.compactPhase,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                    )
                 }
 
                 // Expanded layer: Now Playing
@@ -423,10 +474,16 @@ fun MainScreen(
         // Shared cover art layer: a single visual representation that interpolates between the
         // compact and expanded slots. Both ends come from measured geometry; the computed rects
         // below are only a first-frame fallback until the layout reports its real bounds.
-        if (playerState.isVisible) {
+        //
+        // It stays composed while the surface contracts, fading with the same presence value, so
+        // the artwork never disappears before the panel that contains it.
+        if (presenceFraction > 0f) {
+            // The compact slot sits at a fixed distance from the bottom (navigation height plus
+            // the mini player row), independent of the presence animation, so the fallback uses
+            // the full height rather than the animated one.
             val fallbackCompactLeft = with(density) { CoverLeftEdgeCompact.toPx() }
             val fallbackCompactTop = with(density) {
-                (screenHeight - collapsedHeight + CoverTopCompact).toPx()
+                (screenHeight - NavigationPanelHeight - MiniPlayerRowHeight + CoverTopCompact).toPx()
             }
             val fallbackCompactSide = with(density) { CoverSizeCompact.toPx() }
             val fallbackCompact = Rect(
@@ -462,13 +519,21 @@ fun MainScreen(
             val coverSide = with(density) { coverSidePx.toDp() }
             val coverCorner = lerp(CoverCornerCompact, CoverCornerExpanded, coverPhase)
 
+            // The player state clears its metadata as soon as playback stops, which happens before
+            // the contraction finishes. Latching the last artwork keeps the cover intact while it
+            // fades instead of dropping the image and leaving the bare placeholder.
+            var retainedCoverFile by remember { mutableStateOf<File?>(null) }
+            if (playerState.coverFile != null) {
+                retainedCoverFile = playerState.coverFile
+            }
+            val coverFile = playerState.coverFile ?: retainedCoverFile
+
             // One request for the whole transition, sized to the largest side the cover reaches.
             // Rebuilding it with the animated size would change Coil's cache key on every frame
             // and re-decode the same file dozens of times, which is what caused the flicker.
             val coverRequestPx = with(density) {
                 (screenWidth - CoverPaddingExpanded * 2).roundToPx()
             }
-            val coverFile = playerState.coverFile
             val coverRequest = remember(coverFile, coverRequestPx) {
                 coverFile?.let {
                     ImageRequest.Builder(context)
@@ -485,6 +550,7 @@ fun MainScreen(
                         y = with(density) { coverTopPx.toDp() }
                     )
                     .size(coverSide)
+                    .graphicsLayer { alpha = presenceFraction }
                     .clip(RoundedCornerShape(coverCorner))
                     .background(MosichTheme.colors.e1)
                     .drawBehind {
@@ -520,12 +586,13 @@ fun MainScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                // Placeholder icon (always drawn underneath)
+                // Placeholder icon (always drawn underneath). Half the cover side, so it measures
+                // exactly 26dp in the compact state like TrackRow and keeps scaling with the morph.
                 Icon(
                     painter = painterResource(R.drawable.ic_music_note_filled),
                     contentDescription = null,
                     tint = MosichTheme.colors.icon.deco.e1,
-                    modifier = Modifier.fillMaxSize(0.28f)
+                    modifier = Modifier.fillMaxSize(0.5f)
                 )
                 if (coverRequest != null) {
                     AsyncImage(
