@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -117,7 +118,8 @@ private const val RowAppearScale = 0.98f
  * - **Cover art** (left, 52×52dp, 8dp corners): loaded via Coil from the cover file
  *   extracted by TagLib during scanning. If the song has no cover, a placeholder with the
  *   `surface` background and the [R.drawable.ic_music_note_filled] icon centered (26dp) is
- *   shown. The cover is vertically centered: (72 - 52) / 2 = 10dp top/bottom.
+ *   shown. When a cover becomes available it fades in over the placeholder via Coil's
+ *   crossfade. The cover is vertically centered: (72 - 52) / 2 = 10dp top/bottom.
  * - **Texts** (center): title (16sp) and a second line (13sp) with the duration and the
  *   artist joined by a middle dot (·), e.g. "08:45 · Artist". Both lines use the Medium
  *   weight of the app font family, so the whole second line, duration included, carries it.
@@ -143,10 +145,11 @@ private const val RowAppearScale = 0.98f
  * without visual touch feedback.
  *
  * ## Cover art memory optimization
- * The cover art is loaded via [ImageRequest] with a fixed 52dp size (converted to pixels
- * according to screen density). Coil performs downsampling during decode (inSampleSize)
- * instead of loading the full image and scaling it, drastically reducing the memory peak
- * when scrolling long lists.
+ * The cover art is loaded via an [ImageRequest] remembered per cover file and thumbnail size,
+ * so recompositions never rebuild the request or restart the load. The request targets a fixed
+ * 52dp size (converted to pixels according to screen density): Coil performs downsampling during
+ * decode (inSampleSize) instead of loading the full image and scaling it, drastically reducing
+ * the memory peak when scrolling long lists.
  *
  * @param song Song to render (domain model).
  * @param coverFile Cover file on disk (null if the song has no extracted cover).
@@ -173,6 +176,7 @@ fun TrackRow(
     val placeholderIconColor = MosichTheme.colors.icon.deco.surface
     val currentTrackAccentColor = MosichTheme.colors.border.active.surface
     val density = LocalDensity.current
+    val context = LocalContext.current
 
     // Localized fallbacks for blank tags.
     val unknownTrack = stringResource(R.string.unknown_title)
@@ -254,12 +258,17 @@ fun TrackRow(
                 modifier = Modifier.size(PlaceholderIconSize)
             )
 
-            // Cover art on top of the placeholder (only if it exists).
+            // Cover art on top of the placeholder (only if it exists). The request is remembered
+            // per file and size so recompositions never rebuild it or restart the load, and the
+            // crossfade lets a cover that arrives later fade in over the placeholder.
             if (coverFile != null) {
-                val request = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                    .data(coverFile)
-                    .size(CoilSize(thumbnailPx, thumbnailPx))
-                    .build()
+                val request = remember(coverFile, thumbnailPx) {
+                    ImageRequest.Builder(context)
+                        .data(coverFile)
+                        .size(CoilSize(thumbnailPx, thumbnailPx))
+                        .crossfade(true)
+                        .build()
+                }
                 AsyncImage(
                     model = request,
                     contentDescription = titleText,

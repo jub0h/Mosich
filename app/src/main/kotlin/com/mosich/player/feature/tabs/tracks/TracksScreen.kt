@@ -34,7 +34,9 @@ import com.mosich.player.core.designsystem.components.TrackRow
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.tabs.tracks.components.TracksHeader
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Width of the current track bar, mirroring the one TrackRow draws for the other lists. */
 private val IndicatorWidth = 3.dp
@@ -127,9 +129,12 @@ private const val ReorderAnimMillis = 350
  *
  * **Covers via Coil**: each row ([TrackRow]) shows the cover that TagLib extracted during
  * the scan and that [com.mosich.player.core.data.repository.CoverRepository] saved to disk.
- * If a song has no cover, a placeholder with a music note icon is shown. Covers never get
- * mixed between songs thanks to the stable key of the LazyColumn and Coil's caching by
- * file path.
+ * If a song has no cover, a placeholder with a music note icon is shown. The first resolution is
+ * synchronous (cached in the repository) so the row never flashes a placeholder, but the result is
+ * not frozen: it is re-resolved whenever the library list re-emits (scan batches, updates, reorders)
+ * or the row becomes the playing track, so a cover that was not available on the first lookup still
+ * reaches the row later. Covers never get mixed between songs thanks to the stable key of the
+ * LazyColumn and Coil's caching by file path.
  *
  * **State in the ViewModel**. The sorted list, the sort selection, the current track and playback
  * come from [TracksViewModel]. The CoverRepository is the Hilt singleton, shared with the playback
@@ -308,14 +313,23 @@ fun TracksScreen(
                 items = sortedSongs,
                 key = { _, song -> song.id }
             ) { _, song ->
-                // Cover file on disk (synchronous, no on-demand extraction).
-                // null if the song has no cover extracted by TagLib.
-                val coverFile = remember(song.path) {
-                    viewModel.coverFile(song.path)
-                }
-
                 // Is this song the one currently playing?
                 val isCurrentTrack = song.id.toString() == currentPlayingMediaId
+
+                // Cover file on disk, resolved synchronously for the first frame (the repository
+                // caches resolved paths, so this is cheap and the row never flashes a placeholder).
+                // The result is NOT frozen: a first null can become a real file later, so it is
+                // re-resolved whenever the library list re-emits (scan batches, updates, reorders)
+                // or this row becomes the playing track. Re-checks run on IO and hit the repository
+                // cache, so they never block the main thread.
+                var coverFile by remember(song.path) {
+                    mutableStateOf(viewModel.coverFile(song.path))
+                }
+                LaunchedEffect(song.path, sortedSongs, isCurrentTrack) {
+                    coverFile = withContext(Dispatchers.IO) {
+                        viewModel.coverFile(song.path)
+                    }
+                }
 
                 // Placement animation for reorders, on the item root. TrackRow does not take a
                 // modifier, so it is wrapped instead of changed: the box wraps its 72dp row exactly,

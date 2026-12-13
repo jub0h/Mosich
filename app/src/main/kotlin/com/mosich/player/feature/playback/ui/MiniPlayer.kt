@@ -1,7 +1,15 @@
 package com.mosich.player.feature.playback.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -67,10 +75,21 @@ private val ProgressBarHeight = 3.dp
 /**
  * How far a transport glyph gives under the finger.
  *
- * Same value and spring as the Home hero pill, so every pressable control in
- * Mosich answers with the same weight.
+ * The mini player uses its own, slightly springier response than the Home hero pill:
+ * a deeper press and an underdamped release so the glyph overshoots its rest size once
+ * and settles, giving a small elastic bounce. Only the 28dp glyph scales; the 44dp
+ * touch box never moves.
  */
-private const val ButtonPressScale = 0.96f
+private const val ButtonPressScale = 0.92f
+
+/** Damping of the press spring. Below 1 so the release overshoots once (elastic feel). */
+private const val ButtonPressDamping = 0.35f
+
+/** Stiffness of the press spring, shared with the rest of the app for the same weight. */
+private const val ButtonPressStiffness = 700f
+
+/** Duration of the title/artist swap when the track changes, in milliseconds. */
+private const val TrackTextSwapMillis = 220
 
 /**
  * Mini player inside the unified panel.
@@ -81,7 +100,9 @@ private const val ButtonPressScale = 0.96f
  *   here would duplicate that shared layer, so this slot is intentionally empty.
  * - **Texts** (center): title (16sp) and artist (13sp) stacked with 4dp separation, both in the
  *   Medium weight so the row reads exactly like TrackRow. Both truncate with ellipsis. Blank tags
- *   fall back to the localized unknown title/artist strings.
+ *   fall back to the localized unknown title/artist strings. On a track change the pair swaps with
+ *   a short slide + fade keyed by media id; the block keeps a stable height so the controls never
+ *   move.
  * - **Transport buttons** (right): skip previous, play/pause, skip next. Each is a 44dp square
  *   touch area with the glyph centered.
  * - **Progress bar** (bottom, edge-to-edge): a 3dp capsule with a track and a proportional fill.
@@ -122,6 +143,15 @@ fun MiniPlayer(
     val unknownArtist = stringResource(R.string.unknown_artist)
     val titleText = state.title.ifBlank { unknownTitle }
     val artistText = state.artist.ifBlank { unknownArtist }
+
+    // Snapshot of the texts for the current track. Carrying the strings inside the target keeps
+    // the outgoing copy showing the OLD track's texts while it fades out, instead of reading the
+    // live (already updated) state from the content lambda.
+    val trackText = MiniPlayerTrackText(
+        mediaId = state.currentMediaId,
+        title = titleText,
+        artist = artistText
+    )
 
     // Guard against NaN/Infinity: if the state ever reports a non-finite
     // progress, treat it as 0 so the layout does not crash.
@@ -171,35 +201,67 @@ fun MiniPlayer(
             )
 
             // Text block: title + artist, vertically centered within the cover's 52dp band.
-            Column(
+            // The swap is keyed by media id, so progress ticks never retrigger it. Both copies
+            // have the same single-line structure, and the size transform is disabled, so the
+            // block height is stable and the transport buttons never shift.
+            AnimatedContent(
+                targetState = trackText,
+                transitionSpec = {
+                    // The player state can briefly pair a new media id with the previous track's
+                    // texts while metadata resolves async. When the texts are identical there is
+                    // nothing to animate, so snap instead of running a second, duplicate swap.
+                    // Appearance and dismissal (null id on either side) also snap, preserving the
+                    // current presence animation exactly.
+                    val sameTexts = initialState.title == targetState.title &&
+                        initialState.artist == targetState.artist
+                    val animate = initialState.mediaId != null &&
+                        targetState.mediaId != null && !sameTexts
+                    (if (animate) {
+                        // A quarter of the block height keeps the travel small and elegant.
+                        (slideInVertically(
+                            animationSpec = tween(durationMillis = TrackTextSwapMillis)
+                        ) { height -> height / 4 } + fadeIn(
+                            animationSpec = tween(durationMillis = TrackTextSwapMillis)
+                        )) togetherWith (slideOutVertically(
+                            animationSpec = tween(durationMillis = TrackTextSwapMillis)
+                        ) { height -> -height / 4 } + fadeOut(
+                            animationSpec = tween(durationMillis = TrackTextSwapMillis)
+                        ))
+                    } else {
+                        fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
+                    }).apply { sizeTransform = null }
+                },
+                label = "miniPlayerTrackText",
                 modifier = Modifier
                     .weight(1f)
                     .align(Alignment.CenterVertically)
                     .padding(start = CoverToTextSpacing, end = 8.dp)
-            ) {
-                Text(
-                    text = titleText,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(TitleToArtistSpacing))
-                Text(
-                    text = artistText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = subtitleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            ) { info ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = info.title,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(TitleToArtistSpacing))
+                    Text(
+                        text = info.artist,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // Transport buttons: skip previous, play/pause, skip next
@@ -258,7 +320,8 @@ fun MiniPlayer(
  *
  * The press response scales ONLY the 28dp glyph, never the touch box: Compose hit testing follows
  * graphicsLayer transformations, so scaling the box would shrink the touch area while the finger
- * is down. The scale is read in the draw phase, so the animation does not recompose the row.
+ * is down. The scale is read in the draw phase, so the animation does not recompose the row. The
+ * spring is underdamped on release so the glyph bounces back slightly past its rest size.
  */
 @Composable
 private fun MiniPlayerIconButton(
@@ -270,7 +333,10 @@ private fun MiniPlayerIconButton(
     val isPressed by interaction.collectIsPressedAsState()
     val pressScale = animateFloatAsState(
         targetValue = if (isPressed) ButtonPressScale else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        animationSpec = spring(
+            dampingRatio = ButtonPressDamping,
+            stiffness = ButtonPressStiffness
+        ),
         label = "miniPlayerButtonPress"
     )
     val tint = MosichTheme.colors.icon.active.surface
@@ -298,3 +364,16 @@ private fun MiniPlayerIconButton(
         )
     }
 }
+
+/**
+ * Snapshot of the mini player texts for one track.
+ *
+ * [mediaId] keys the swap animation so progress ticks and unrelated recompositions never
+ * retrigger it. The strings travel inside the target so the outgoing copy keeps the old
+ * track's texts while it fades out.
+ */
+private data class MiniPlayerTrackText(
+    val mediaId: String?,
+    val title: String,
+    val artist: String
+)

@@ -121,6 +121,9 @@ private val CoverStrokeWidth = 1.5.dp
 /** Opacity of the cover border at the expanded end, matching the original decoration. */
 private const val CoverBorderAlpha = 0.35f
 
+/** Duration of the crossfade between cover images on a track change, in milliseconds. */
+private const val CoverCrossfadeMillis = 200
+
 /**
  * Main screen of Mosich.
  *
@@ -147,8 +150,12 @@ private const val CoverBorderAlpha = 0.35f
  * at rest, because the mini player translates its content while fading out. The layer also fades
  * with the mini player presence so it never pops in or out of the growing surface.
  *
- * **Image loading**: the Coil request is sized once to the largest side the cover will ever reach
- * and remembered, so the animation never issues a new request per frame.
+ * **Image loading**: each cover file gets one Coil request sized to the largest side the cover
+ * will ever reach, remembered per file, so the animation never issues a new request per frame.
+ * On a track change the image content crossfades inside the shared layer (the old image fades
+ * out while the new one fades in once decoded) without touching the layer's geometry, phases or
+ * controller. The last artwork is latched only while the player is dismissing; an active track
+ * without a cover always clears the latch so it never inherits the previous song's image.
  *
  * **Gestures**: taps and vertical swipes are triggers, never controllers. A tap or an upward swipe
  * starts the expansion and it runs to completion; a downward swipe closes Now Playing when it is
@@ -522,25 +529,27 @@ fun MainScreen(
             // The player state clears its metadata as soon as playback stops, which happens before
             // the contraction finishes. Latching the last artwork keeps the cover intact while it
             // fades instead of dropping the image and leaving the bare placeholder.
+            //
+            // The latch is only valid while NO track is active (currentMediaId == null, i.e. the
+            // player is dismissing). When a track IS active and its cover is null, the latch is
+            // cleared: a new song without artwork must show the placeholder, never the previous
+            // song's cover, and a cover that is still resolving async must not flash the old image
+            // either. Because this state lives inside the presence gate, it is also forgotten as
+            // soon as the exit animation completes.
             var retainedCoverFile by remember { mutableStateOf<File?>(null) }
             if (playerState.coverFile != null) {
                 retainedCoverFile = playerState.coverFile
+            } else if (playerState.currentMediaId != null) {
+                retainedCoverFile = null
             }
             val coverFile = playerState.coverFile ?: retainedCoverFile
 
-            // One request for the whole transition, sized to the largest side the cover reaches.
-            // Rebuilding it with the animated size would change Coil's cache key on every frame
-            // and re-decode the same file dozens of times, which is what caused the flicker.
+            // One request per cover file for the whole transition, sized to the largest side the
+            // cover reaches. Rebuilding it with the animated size would change Coil's cache key on
+            // every frame and re-decode the same file dozens of times, which is what caused the
+            // flicker.
             val coverRequestPx = with(density) {
                 (screenWidth - CoverPaddingExpanded * 2).roundToPx()
-            }
-            val coverRequest = remember(coverFile, coverRequestPx) {
-                coverFile?.let {
-                    ImageRequest.Builder(context)
-                        .data(it)
-                        .size(CoilSize(coverRequestPx, coverRequestPx))
-                        .build()
-                }
             }
 
             Box(
@@ -594,13 +603,44 @@ fun MainScreen(
                     tint = MosichTheme.colors.icon.deco.e1,
                     modifier = Modifier.fillMaxSize(0.5f)
                 )
-                if (coverRequest != null) {
-                    AsyncImage(
-                        model = coverRequest,
-                        contentDescription = playerState.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+
+                // Crossfade confined to the image content. The outer Box keeps owning the shared
+                // geometry (position, size, corner, border), so the MiniPlayer <-> NowPlaying morph
+                // is untouched: the target only changes when the cover FILE changes, never during
+                // the morph. AnimatedContent keeps the previous image composed while it fades out,
+                // and Coil's own crossfade fades the new one in once decoded, so a slow first
+                // decode fades in smoothly instead of popping. The size transform is disabled so
+                // this container can never resize mid-morph.
+                AnimatedContent(
+                    targetState = coverFile,
+                    transitionSpec = {
+                        (fadeIn(
+                            animationSpec = tween(durationMillis = CoverCrossfadeMillis)
+                        ) togetherWith fadeOut(
+                            animationSpec = tween(durationMillis = CoverCrossfadeMillis)
+                        )).apply { sizeTransform = null }
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "coverCrossfade",
+                    modifier = Modifier.fillMaxSize()
+                ) { file ->
+                    val coverRequest = remember(file, coverRequestPx) {
+                        file?.let {
+                            ImageRequest.Builder(context)
+                                .data(it)
+                                .size(CoilSize(coverRequestPx, coverRequestPx))
+                                .crossfade(CoverCrossfadeMillis)
+                                .build()
+                        }
+                    }
+                    if (coverRequest != null) {
+                        AsyncImage(
+                            model = coverRequest,
+                            contentDescription = playerState.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         }
