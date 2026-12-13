@@ -1,9 +1,12 @@
 package com.mosich.player.feature.playback.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
@@ -34,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +48,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -70,6 +77,33 @@ private val ContentHorizontalPadding = 28.dp
 
 /** Fixed block of seek + transport + secondary actions from the bottom. */
 private val ControlsBlockHeight = 250.dp
+
+/** Seek bar thickness at rest. */
+private val SeekBarRestThickness = 7.dp
+
+/** Seek bar thickness while a finger is on it. */
+private val SeekBarHeldThickness = 14.dp
+
+/** Fixed canvas height: reserves room for the fully open bar plus its spring overshoot. */
+private val SeekBarCanvasHeight = 16.dp
+
+/** Touch / interaction height of the seek bar. */
+private val SeekBarTouchHeight = 28.dp
+
+/** One spring for the bar opening under the finger and everything that rides it. */
+private val SeekBarExpandSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
+
+/** How far the time labels drop as the bar opens. */
+private val SeekTimeDrop = 4.dp
+
+/** Relative growth of the time labels as the bar opens. */
+private const val SeekTimeGrow = 0.1f
+
+/** Rest opacity of the time labels; they brighten to full as the bar opens. */
+private const val SeekTimeRestAlpha = 0.85f
+
+/** Artist text opacity relative to the title. */
+private const val ArtistTextAlpha = 0.72f
 
 /**
  * Now Playing screen (expanded panel).
@@ -149,7 +183,7 @@ fun NowPlayingScreen(
                 },
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Thin seekbar + circular thumb + times (reference)
+            // Expanding capsule seekbar + times (Mochy-inspired presentation, Mosich seek logic).
             NowPlayingSeekBar(
                 progress = displayProgress.coerceIn(0f, 1f),
                 positionMs = if (scrubbing) {
@@ -346,7 +380,6 @@ private fun NowPlayingTopZone(
     modifier: Modifier = Modifier
 ) {
     val titleColor = MosichTheme.colors.text.primary
-    val subtitleColor = MosichTheme.colors.text.secondary
     val density = LocalDensity.current
     val horizontalOffset = with(density) { ((1f - expandedPhase) * 40f).dp.toPx() }
 
@@ -401,22 +434,22 @@ private fun NowPlayingTopZone(
             )
         }
 
-        // Title / artist: minimum height of 2 lines → does not push the bottom block
+        // Title / artist: a stable reserved height so long or short names never push the bottom
+        // block. Single line with ellipsis keeps the hierarchy clean on any width.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .padding(top = 16.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = title.ifBlank { "—" },
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                ),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = titleColor,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -424,12 +457,10 @@ private fun NowPlayingTopZone(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = artist.ifBlank { "—" },
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = subtitleColor,
-                maxLines = 2,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = titleColor.copy(alpha = ArtistTextAlpha),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -549,8 +580,18 @@ private fun formatPlayerTime(ms: Long): String {
 }
 
 /**
- * Reference-style seekbar: thin track (~3.dp), circular thumb,
- * times below aligned to the edges.
+ * Expanding capsule seekbar.
+ *
+ * The seek behaviour is Mosich's own: tap and horizontal drag detectors compute a fraction and
+ * call [onScrub] / [onScrubFinished]; the callbacks are read through [rememberUpdatedState] so a
+ * track change never leaves a stale duration captured in the detectors.
+ *
+ * The presentation follows Mochy's default bar: a capsule drawn in a fixed-height [Canvas] whose
+ * thickness springs from [SeekBarRestThickness] to [SeekBarHeldThickness] while a finger is on it.
+ * A separate, non-consuming pointer observer only tracks whether the bar is held, so it never
+ * interferes with the seek detectors. The time labels ride the same spring (drop, grow, brighten)
+ * pinned to their outer edge. Because the canvas height and the touch height are fixed, opening
+ * the bar only redraws and never relayouts, so the times and the controls below never shift.
  */
 @Composable
 private fun NowPlayingSeekBar(
@@ -564,30 +605,30 @@ private fun NowPlayingSeekBar(
     onScrubFinished: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val trackHeight = 3.dp
-    val thumbDiameter = 14.dp
-    val touchHeight = 28.dp
     var barWidthPx by remember { mutableFloatStateOf(0f) }
     var lastFraction by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
-    val density = LocalDensity.current
+    var interacting by remember { mutableStateOf(false) }
     val fraction = progress.coerceIn(0f, 1f)
 
-    // The gesture detectors below run inside pointerInput(barWidthPx), which
-    // only restarts when the measured width changes. Since the width is
-    // constant, capturing the callbacks directly would permanently freeze the
-    // PlayerUiState they close over: after a track change the committed seek
-    // would still be computed with the previous track's duration, while the
-    // scrub label (recomputed in the composable body) shows the correct time.
-    // Reading them through rememberUpdatedState always invokes the latest
-    // lambda without restarting the gesture detectors.
+    // The gesture detectors below run inside pointerInput(barWidthPx), which only restarts when
+    // the measured width changes. Reading the callbacks through rememberUpdatedState always
+    // invokes the latest lambda (with the current track's duration) without restarting them.
     val currentOnScrub by rememberUpdatedState(onScrub)
     val currentOnScrubFinished by rememberUpdatedState(onScrubFinished)
+
+    // 0 at rest, 1 while held. Read only in the draw / graphicsLayer phases so the spring never
+    // recomposes the seekbar.
+    val expand = animateFloatAsState(
+        targetValue = if (interacting) 1f else 0f,
+        animationSpec = SeekBarExpandSpring,
+        label = "nowPlayingSeekExpand"
+    )
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(touchHeight)
+                .height(SeekBarTouchHeight)
                 .onSizeChanged { barWidthPx = it.width.toFloat() }
                 .pointerInput(barWidthPx) {
                     detectTapGestures { offset ->
@@ -616,44 +657,52 @@ private fun NowPlayingSeekBar(
                         onDragEnd = { currentOnScrubFinished(lastFraction) },
                         onDragCancel = { currentOnScrubFinished(lastFraction) }
                     )
+                }
+                // Observer only: tracks whether a finger is on the bar to drive the expansion.
+                // It watches the Initial pass and never consumes, so the tap and drag detectors
+                // above keep receiving events exactly as before.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        interacting = true
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.all { !it.pressed }) break
+                            }
+                        } finally {
+                            interacting = false
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Background track (thin)
-            Box(
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(trackHeight)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(inactiveColor)
-            )
-            // Active segment
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(fraction)
-                    .height(trackHeight)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(activeColor)
-            )
-            // Circular thumb centered on the progress
-            val thumbOffsetPx = if (barWidthPx > 0f) {
-                val r = with(density) { (thumbDiameter / 2).toPx() }
-                (fraction * barWidthPx - r).coerceIn(
-                    0f,
-                    (barWidthPx - 2 * r).coerceAtLeast(0f)
+                    .height(SeekBarCanvasHeight)
+            ) {
+                val open = expand.value
+                val thickness = (SeekBarRestThickness +
+                    (SeekBarHeldThickness - SeekBarRestThickness) * open).toPx()
+                val y = size.height / 2f
+                val half = thickness / 2f
+                drawLine(
+                    color = inactiveColor,
+                    start = Offset(half, y),
+                    end = Offset(size.width - half, y),
+                    strokeWidth = thickness,
+                    cap = StrokeCap.Round
                 )
-            } else {
-                0f
+                val end = (half + (size.width - thickness) * fraction).coerceAtLeast(half)
+                drawLine(
+                    color = activeColor,
+                    start = Offset(half, y),
+                    end = Offset(end, y),
+                    strokeWidth = thickness,
+                    cap = StrokeCap.Round
+                )
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset { IntOffset(thumbOffsetPx.toInt(), 0) }
-                    .size(thumbDiameter)
-                    .clip(CircleShape)
-                    .background(activeColor)
-            )
         }
 
         Row(
@@ -665,13 +714,29 @@ private fun NowPlayingSeekBar(
             Text(
                 text = formatPlayerTime(positionMs),
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = timeColor
+                color = timeColor,
+                modifier = Modifier.seekTimeLift(expand, pivotX = 0f)
             )
             Text(
                 text = formatPlayerTime(durationMs),
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = timeColor
+                color = timeColor,
+                modifier = Modifier.seekTimeLift(expand, pivotX = 1f)
             )
         }
     }
+}
+
+/**
+ * Times ride the bar opening: they drop a touch, grow a touch and brighten, pinned to their
+ * outer edge so they never crowd the middle. Read in the draw phase only.
+ */
+private fun Modifier.seekTimeLift(expand: State<Float>, pivotX: Float): Modifier = graphicsLayer {
+    val open = expand.value
+    translationY = SeekTimeDrop.toPx() * open
+    val scale = 1f + SeekTimeGrow * open
+    scaleX = scale
+    scaleY = scale
+    alpha = SeekTimeRestAlpha + (1f - SeekTimeRestAlpha) * open
+    transformOrigin = TransformOrigin(pivotX, 0.5f)
 }
