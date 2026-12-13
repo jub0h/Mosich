@@ -1,7 +1,7 @@
 package com.mosich.player.feature.playback.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,7 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
+import kotlinx.coroutines.launch
 
 /** Height of the mini player (matches TrackRow). */
 private val MiniPlayerHeight = 72.dp
@@ -73,20 +74,38 @@ private val TitleToArtistSpacing = 4.dp
 private val ProgressBarHeight = 3.dp
 
 /**
- * How far a transport glyph gives under the finger.
+ * How far a transport glyph contracts under the finger.
  *
- * The mini player uses its own, slightly springier response than the Home hero pill:
- * a deeper press and an underdamped release so the glyph overshoots its rest size once
- * and settles, giving a small elastic bounce. Only the 28dp glyph scales; the 44dp
- * touch box never moves.
+ * The mini player bounce follows a two-phase press model: a stiff, critically damped
+ * contraction while the finger is down, then an underdamped release that overshoots the
+ * rest size once and settles. Quick taps force the contraction first so they never pass
+ * unnoticed. Only the 28dp glyph scales; the 44dp touch box never moves.
  */
-private const val ButtonPressScale = 0.92f
+private const val ButtonPressScale = 0.86f
 
-/** Damping of the press spring. Below 1 so the release overshoots once (elastic feel). */
-private const val ButtonPressDamping = 0.35f
+/** Damping of the press spring. Critically damped so the contraction lands without wobbling. */
+private const val ButtonPressDamping = 1f
 
-/** Stiffness of the press spring, shared with the rest of the app for the same weight. */
-private const val ButtonPressStiffness = 700f
+/** Stiffness of the press spring. High so the contraction is felt immediately. */
+private const val ButtonPressStiffness = 1600f
+
+/** Damping of the release spring. Below 1 so the glyph overshoots its rest size once. */
+private const val ButtonReleaseDamping = 0.38f
+
+/** Stiffness of the release spring. Softer than the press so the bounce reads as elastic. */
+private const val ButtonReleaseStiffness = 520f
+
+/**
+ * Duration of the forced contraction for a tap released before the press ever showed,
+ * in milliseconds.
+ */
+private const val ButtonQuickTapContractMillis = 70
+
+/**
+ * If the glyph is still this far above the pressed scale when the finger lifts, the
+ * contraction never had time to show and the release forces it first.
+ */
+private const val ButtonPressShownDelta = 0.03f
 
 /** Duration of the title/artist swap when the track changes, in milliseconds. */
 private const val TrackTextSwapMillis = 220
@@ -320,8 +339,19 @@ fun MiniPlayer(
  *
  * The press response scales ONLY the 28dp glyph, never the touch box: Compose hit testing follows
  * graphicsLayer transformations, so scaling the box would shrink the touch area while the finger
- * is down. The scale is read in the draw phase, so the animation does not recompose the row. The
- * spring is underdamped on release so the glyph bounces back slightly past its rest size.
+ * is down. The scale is read in the draw phase, so the animation does not recompose the row.
+ *
+ * The bounce is driven by an [Animatable] over the raw press interactions instead of a single
+ * target-value animation, so every phase is explicit:
+ * - **Press**: a stiff, critically damped spring contracts the glyph immediately.
+ * - **Release / cancel**: an underdamped spring returns it to rest with one small overshoot.
+ * - **Quick tap**: press and release can arrive within the same frame, before the contraction
+ *   ever showed. When the glyph is still near rest, the release first forces the contraction
+ *   for [ButtonQuickTapContractMillis] so even the fastest tap reads, then springs back.
+ *
+ * A press counter keeps multi-touch coherent: the glyph only recovers when the last finger
+ * leaves, and a new press mid-bounce simply retargets the contraction from the current scale
+ * (Animatable's mutual exclusion cancels the in-flight animation cleanly).
  */
 @Composable
 private fun MiniPlayerIconButton(
@@ -330,15 +360,50 @@ private fun MiniPlayerIconButton(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val pressScale = animateFloatAsState(
-        targetValue = if (isPressed) ButtonPressScale else 1f,
-        animationSpec = spring(
-            dampingRatio = ButtonPressDamping,
-            stiffness = ButtonPressStiffness
-        ),
-        label = "miniPlayerButtonPress"
-    )
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(interaction) {
+        var pressed = 0
+        interaction.interactions.collect { event ->
+            when (event) {
+                is PressInteraction.Press -> {
+                    pressed++
+                    launch {
+                        scale.animateTo(
+                            targetValue = ButtonPressScale,
+                            animationSpec = spring(
+                                dampingRatio = ButtonPressDamping,
+                                stiffness = ButtonPressStiffness
+                            )
+                        )
+                    }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    pressed = (pressed - 1).coerceAtLeast(0)
+                    if (pressed == 0) {
+                        launch {
+                            // A quick tap releases before the contraction had time to show.
+                            // Force it briefly so the tap is never invisible, then bounce back.
+                            if (scale.value > ButtonPressScale + ButtonPressShownDelta) {
+                                scale.animateTo(
+                                    targetValue = ButtonPressScale,
+                                    animationSpec = tween(
+                                        durationMillis = ButtonQuickTapContractMillis
+                                    )
+                                )
+                            }
+                            scale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = ButtonReleaseDamping,
+                                    stiffness = ButtonReleaseStiffness
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
     val tint = MosichTheme.colors.icon.active.surface
     Box(
         modifier = Modifier
@@ -357,9 +422,9 @@ private fun MiniPlayerIconButton(
             modifier = Modifier
                 .size(28.dp)
                 .graphicsLayer {
-                    val scale = pressScale.value
-                    scaleX = scale
-                    scaleY = scale
+                    val currentScale = scale.value
+                    scaleX = currentScale
+                    scaleY = currentScale
                 }
         )
     }
