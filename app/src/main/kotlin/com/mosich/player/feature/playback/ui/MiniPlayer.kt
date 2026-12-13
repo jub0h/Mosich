@@ -229,7 +229,7 @@ fun MiniPlayer(
                         ))
                     } else {
                         fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
-                    }).apply { sizeTransform = null }
+                    }) using null
                 },
                 label = "miniPlayerTrackText",
                 modifier = Modifier

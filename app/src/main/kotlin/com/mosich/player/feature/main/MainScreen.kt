@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
+import coil3.request.crossfade
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.feature.main.components.BottomNavigationPanel
@@ -618,7 +619,7 @@ fun MainScreen(
                             animationSpec = tween(durationMillis = CoverCrossfadeMillis)
                         ) togetherWith fadeOut(
                             animationSpec = tween(durationMillis = CoverCrossfadeMillis)
-                        )).apply { sizeTransform = null }
+                        )) using null
                     },
                     contentAlignment = Alignment.Center,
                     label = "coverCrossfade",
