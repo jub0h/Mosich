@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -434,14 +433,16 @@ private fun NowPlayingTopZone(
             )
         }
 
-        // Title / artist: a stable reserved height so long or short names never push the bottom
-        // block. Single line with ellipsis keeps the hierarchy clean on any width.
+        // Title / artist: start-aligned like Mochy's song info, both lines sharing the same
+        // start edge. No extra spacer between them: the Material line heights provide the
+        // compact separation. A stable reserved height keeps long or short names from pushing
+        // the bottom block; single line with ellipsis keeps the hierarchy clean on any width.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .padding(top = 16.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
@@ -451,10 +452,9 @@ private fun NowPlayingTopZone(
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = artist.ifBlank { "—" },
                 style = MaterialTheme.typography.titleMedium,
@@ -462,7 +462,7 @@ private fun NowPlayingTopZone(
                 color = titleColor.copy(alpha = ArtistTextAlpha),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth()
             )
         }
