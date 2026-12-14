@@ -61,8 +61,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,9 +98,6 @@ private const val SeekTimeGrow = 0.1f
 
 /** Rest opacity of the time labels; they brighten to full as the bar opens. */
 private const val SeekTimeRestAlpha = 0.85f
-
-/** Artist text opacity relative to the title. */
-private const val ArtistTextAlpha = 0.72f
 
 /**
  * Now Playing screen (expanded panel).
@@ -165,7 +160,11 @@ fun NowPlayingScreen(
         NowPlayingTopZone(
             title = state.title,
             artist = state.artist,
+            mediaId = state.currentMediaId,
             expandedPhase = expandedPhase,
+            animateTitle = true,
+            onFavoriteClick = { /* favorites: next phase */ },
+            onMoreClick = { /* more: next phase */ },
             onCoverSlotBounds = null
         )
 
@@ -368,6 +367,9 @@ fun NowPlayingScreen(
  * nothing: the shared layer in MainScreen owns the visual. Its size, weight and alignment are
  * unchanged so the geometry stays exactly as before.
  *
+ * @param mediaId Restarts the title marquee when the track changes. Null in the probe.
+ * @param animateTitle Whether the title marquee may run. The probe keeps the default false so it
+ *   never starts a second infinite animation; only the real screen enables it while expanded.
  * @param onCoverSlotBounds When non-null, reports the cover slot bounds in root coordinates.
  */
 @Composable
@@ -376,9 +378,12 @@ private fun NowPlayingTopZone(
     artist: String,
     expandedPhase: Float,
     onCoverSlotBounds: ((Rect) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mediaId: String? = null,
+    animateTitle: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
+    onMoreClick: () -> Unit = {}
 ) {
-    val titleColor = MosichTheme.colors.text.primary
     val density = LocalDensity.current
     val horizontalOffset = with(density) { ((1f - expandedPhase) * 40f).dp.toPx() }
 
@@ -433,10 +438,8 @@ private fun NowPlayingTopZone(
             )
         }
 
-        // Title / artist: start-aligned like Mochy's song info, both lines sharing the same
-        // start edge. No extra spacer between them: the Material line heights provide the
-        // compact separation. A stable reserved height keeps long or short names from pushing
-        // the bottom block; single line with ellipsis keeps the hierarchy clean on any width.
+        // Title / artist row with the two circular info actions. A stable reserved height keeps
+        // long or short names from pushing the bottom block, so the cover slot geometry is unchanged.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -445,24 +448,13 @@ private fun NowPlayingTopZone(
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = title.ifBlank { "—" },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = artist.ifBlank { "—" },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = titleColor.copy(alpha = ArtistTextAlpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
+            NowPlayingTitleRow(
+                title = title,
+                artist = artist,
+                mediaId = mediaId,
+                animate = animateTitle && expandedPhase >= 0.99f,
+                onFavoriteClick = onFavoriteClick,
+                onMoreClick = onMoreClick,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -480,7 +472,8 @@ private fun NowPlayingTopZone(
  *
  * It draws nothing, exposes no semantics and has no pointer input, so it cannot duplicate the
  * cover visually, be read by accessibility services or steal touches. Only the title and artist
- * are read, so playback position ticks do not recompose it.
+ * are read, so playback position ticks do not recompose it. The title marquee stays disabled here
+ * (animateTitle defaults to false), so the probe never runs a second infinite animation.
  */
 @Composable
 fun NowPlayingCoverSlotProbe(
