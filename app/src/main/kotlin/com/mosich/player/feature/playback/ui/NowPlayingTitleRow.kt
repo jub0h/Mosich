@@ -80,8 +80,11 @@ private val TitleTextToButtonsGap = 8.dp
 /** Width of the soft fade at the title's edges. */
 private val TitleEdgeFadeWidth = 16.dp
 
+/** Separation between repeated title copies during the marquee pass. */
+private val TitleMarqueeGap = 48.dp
+
 /** Pause before each scroll pass, in milliseconds. Independent of the scroll duration. */
-private const val TitleRestMillis = 2500L
+private const val TitleRestMillis = 4000L
 
 /** Constant scroll speed, in dp per second. Comfortable for reading the whole title. */
 private val TitleScrollVelocity = 40.dp
@@ -169,13 +172,10 @@ internal fun NowPlayingTitleRow(
 }
 
 /**
- * Single-line title that enters from the right when it overflows.
- *
- * Cycle: show the title in its normal position for [TitleRestMillis], move it from one full
- * viewport-width to the right back to its normal start position, rest for [TitleRestMillis],
- * then repeat. The right/trailing edge is always softly faded; the left/leading fade is enabled
- * only while the title is moving. The text is measured without the viewport's width constraint,
- * otherwise Compose can report the constrained width and the overflow would never be detected.
+ * Repeating marquee: two identical copies are placed consecutively. As the first exits left,
+ * the second enters from the right. One pass moves the second copy into the original position,
+ * making the reset seamless. The right fade is permanent while overflowing; the left fade is
+ * enabled only during movement.
  */
 @Composable
 private fun MarqueeTitle(
@@ -210,22 +210,23 @@ private fun MarqueeTitle(
             return@LaunchedEffect
         }
 
-        // Keep the title in its normal position for the initial 2500 ms.
-        delay(TitleRestMillis)
-
-        // The title enters from outside the right edge and stops when its beginning reaches
-        // the title's normal left alignment. The right fade remains visible throughout.
-        val travelDistance = viewportPx
+        // Move two consecutive copies by exactly one text-plus-gap interval.
+        // This lets the next copy enter from the right as the current one exits left.
+        val gapPx = with(density) { TitleMarqueeGap.toPx() }
+        val travelDistance = measuredTextWidth + gapPx
         val durationMs = ((travelDistance / velocityPx) * 1000f).toInt().coerceAtLeast(1)
+
+        delay(TitleRestMillis)
         while (true) {
             isScrolling = true
-            offset.snapTo(if (rtl) -travelDistance else travelDistance)
             offset.animateTo(
-                targetValue = 0f,
+                targetValue = if (rtl) travelDistance else -travelDistance,
                 animationSpec = tween(durationMillis = durationMs, easing = LinearEasing)
             )
             isScrolling = false
             delay(TitleRestMillis)
+            // The second copy is now at x=0; resetting is visually seamless.
+            offset.snapTo(0f)
         }
     }
 
@@ -238,22 +239,40 @@ private fun MarqueeTitle(
                 hasOverflow = { overflows }
             )
     ) {
-        Text(
-            text = text,
-            style = textStyle,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
+        val textWidth = with(density) { measuredTextWidth.toDp() }
+        Row(
             modifier = Modifier
-                .width(with(density) { measuredTextWidth.toDp() })
-                .graphicsLayer { translationX = offset.value }
-        )
+                .width(textWidth * 2 + TitleMarqueeGap)
+                .graphicsLayer { translationX = offset.value },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MarqueeTextCopy(text, textStyle, color, textWidth)
+            Spacer(modifier = Modifier.width(TitleMarqueeGap))
+            MarqueeTextCopy(text, textStyle, color, textWidth)
+        }
     }
 }
 
+@Composable
+private fun MarqueeTextCopy(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+    width: androidx.compose.ui.unit.Dp
+) {
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        modifier = Modifier.width(width)
+    )
+}
+
 /**
- * Keeps a permanent fade on the side nearest the action buttons. The opposite edge fades only
+ * Keeps a permanent fade on the side nearest the action buttons. The left edge fades only
  * during the marquee pass, so the title has a clean resting appearance. A single DstIn mask is
  * used for both edges to avoid one mask accidentally replacing the alpha produced by the other.
  */
@@ -286,21 +305,10 @@ private fun Modifier.titleEdgeFade(
             (1f - frac) to Color.Black,
             1f to Color.Transparent
         )
-        val mirroredBothEdges = Brush.horizontalGradient(
-            0f to Color.Transparent,
-            frac to Color.Black,
-            (1f - frac) to Color.Black,
-            1f to Color.Transparent
-        )
-
         onDrawWithContent {
             drawContent()
             if (hasOverflow()) {
-                val mask = when {
-                    isScrolling() && rtl -> mirroredBothEdges
-                    isScrolling() -> bothEdges
-                    else -> trailingOnly
-                }
+                val mask = if (isScrolling()) bothEdges else trailingOnly
                 drawRect(brush = mask, blendMode = BlendMode.DstIn)
             }
         }
