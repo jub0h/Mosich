@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,14 +44,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
-import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 /** Visual diameter of the circular info buttons (Mochy reference). */
@@ -168,14 +169,13 @@ internal fun NowPlayingTitleRow(
 }
 
 /**
- * Single-line title that scrolls left (right in RTL) when it does not fit.
+ * Single-line title that enters from the right when it overflows.
  *
- * Cycle: rest [TitleRestMillis] -> scroll the full text width at constant speed -> snap back to the
- * start with no reverse animation -> rest again -> repeat. The travel distance is the real measured
- * text width, so the speed is constant regardless of title length. The animation only runs while
- * [animate] is true and the text overflows; otherwise it holds at the start. It is clipped to its
- * own bounds and its trailing edge fades with a destination-in mask, so it never draws under the
- * buttons and the fade adapts to whatever background is behind it.
+ * Cycle: show the title in its normal position for [TitleRestMillis], move it from one full
+ * viewport-width to the right back to its normal start position, rest for [TitleRestMillis],
+ * then repeat. The right/trailing edge is always softly faded; the left/leading fade is enabled
+ * only while the title is moving. The text is measured without the viewport's width constraint,
+ * otherwise Compose can report the constrained width and the overflow would never be detected.
  */
 @Composable
 private fun MarqueeTitle(
@@ -188,26 +188,44 @@ private fun MarqueeTitle(
     val density = LocalDensity.current
     val velocityPx = with(density) { TitleScrollVelocity.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val scrollSign = if (rtl) 1f else -1f
+    val textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+    val textMeasurer = rememberTextMeasurer()
+    val measuredTextWidth = textMeasurer.measure(
+        text = text,
+        style = textStyle,
+        maxLines = 1,
+        softWrap = false,
+        constraints = Constraints()
+    ).size.width.toFloat()
 
     var viewportPx by remember { mutableFloatStateOf(0f) }
-    var textWidthPx by remember { mutableFloatStateOf(0f) }
+    var isScrolling by remember { mutableStateOf(false) }
     val offset = remember { Animatable(0f) }
+    val overflows = measuredTextWidth > viewportPx + 0.5f
 
-    LaunchedEffect(restartKey, animate, textWidthPx, viewportPx, scrollSign) {
-        if (!animate || viewportPx <= 0f || textWidthPx <= viewportPx + 0.5f) {
-            offset.snapTo(0f)
+    LaunchedEffect(restartKey, animate, measuredTextWidth, viewportPx, rtl) {
+        isScrolling = false
+        offset.snapTo(0f)
+        if (!animate || viewportPx <= 0f || !overflows || velocityPx <= 0f) {
             return@LaunchedEffect
         }
-        val distance = textWidthPx
-        val durationMs = ((distance / velocityPx) * 1000f).toInt().coerceAtLeast(1)
+
+        // Keep the title in its normal position for the initial 2500 ms.
+        delay(TitleRestMillis)
+
+        // The title enters from outside the right edge and stops when its beginning reaches
+        // the title's normal left alignment. The right fade remains visible throughout.
+        val travelDistance = viewportPx
+        val durationMs = ((travelDistance / velocityPx) * 1000f).toInt().coerceAtLeast(1)
         while (true) {
-            offset.snapTo(0f)
-            delay(TitleRestMillis)
+            isScrolling = true
+            offset.snapTo(if (rtl) -travelDistance else travelDistance)
             offset.animateTo(
-                targetValue = scrollSign * distance,
+                targetValue = 0f,
                 animationSpec = tween(durationMillis = durationMs, easing = LinearEasing)
             )
+            isScrolling = false
+            delay(TitleRestMillis)
         }
     }
 
@@ -216,38 +234,40 @@ private fun MarqueeTitle(
             .clipToBounds()
             .onSizeChanged { viewportPx = it.width.toFloat() }
             .titleEdgeFade(
-                overflow = { textWidthPx > viewportPx + 0.5f },
-                scrolledPx = { abs(offset.value) }
+                isScrolling = { isScrolling },
+                hasOverflow = { overflows }
             )
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            style = textStyle,
             color = color,
             maxLines = 1,
             softWrap = false,
-            onTextLayout = { textWidthPx = it.size.width.toFloat() },
-            modifier = Modifier.graphicsLayer { translationX = offset.value }
+            overflow = TextOverflow.Clip,
+            modifier = Modifier
+                .width(with(density) { measuredTextWidth.toDp() })
+                .graphicsLayer { translationX = offset.value }
         )
     }
 }
 
 /**
- * Fades the title's trailing edge (the side next to the buttons) whenever it overflows, and its
- * leading edge progressively while it scrolls. Uses a destination-in mask over an offscreen layer,
- * so the fade is independent of the background colour. Read in the draw phase only.
+ * Keeps a permanent fade on the side nearest the action buttons. The opposite edge fades only
+ * during the marquee pass, so the title has a clean resting appearance. A single DstIn mask is
+ * used for both edges to avoid one mask accidentally replacing the alpha produced by the other.
  */
 private fun Modifier.titleEdgeFade(
-    overflow: () -> Boolean,
-    scrolledPx: () -> Float
+    isScrolling: () -> Boolean,
+    hasOverflow: () -> Boolean
 ): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
         val fade = TitleEdgeFadeWidth.toPx().coerceAtMost(size.width / 2f)
         val frac = if (size.width > 0f) (fade / size.width).coerceIn(0f, 0.5f) else 0f
         val rtl = layoutDirection == LayoutDirection.Rtl
-        val endBrush = if (!rtl) {
+
+        val trailingOnly = if (!rtl) {
             Brush.horizontalGradient(
                 0f to Color.Black,
                 (1f - frac) to Color.Black,
@@ -260,27 +280,28 @@ private fun Modifier.titleEdgeFade(
                 1f to Color.Black
             )
         }
-        val startBrush = if (!rtl) {
-            Brush.horizontalGradient(
-                0f to Color.Transparent,
-                frac to Color.Black,
-                1f to Color.Black
-            )
-        } else {
-            Brush.horizontalGradient(
-                0f to Color.Black,
-                (1f - frac) to Color.Black,
-                1f to Color.Transparent
-            )
-        }
+        val bothEdges = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            frac to Color.Black,
+            (1f - frac) to Color.Black,
+            1f to Color.Transparent
+        )
+        val mirroredBothEdges = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            frac to Color.Black,
+            (1f - frac) to Color.Black,
+            1f to Color.Transparent
+        )
+
         onDrawWithContent {
             drawContent()
-            if (overflow()) {
-                drawRect(brush = endBrush, blendMode = BlendMode.DstIn)
-                val alpha = if (fade > 0f) (scrolledPx() / fade).coerceIn(0f, 1f) else 0f
-                if (alpha > 0f) {
-                    drawRect(brush = startBrush, blendMode = BlendMode.DstIn, alpha = alpha)
+            if (hasOverflow()) {
+                val mask = when {
+                    isScrolling() && rtl -> mirroredBothEdges
+                    isScrolling() -> bothEdges
+                    else -> trailingOnly
                 }
+                drawRect(brush = mask, blendMode = BlendMode.DstIn)
             }
         }
     }
