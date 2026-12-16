@@ -105,7 +105,7 @@ private const val SeekTimeRestAlpha = 0.85f
  * Layout:
  * - Flexible top zone: handle + cover slot + title/artist.
  * - Fixed bottom zone [ControlsBlockHeight] from the inner bottom: seekbar, transport
- *   (shuffle/prev/play/next/repeat) and the secondary actions row.
+ *   (shuffle/prev/play/next/repeat) and the secondary-actions capsule.
  * This way the transport does not shift down when the title or artist take 2 lines.
  *
  * The cover art is drawn by the shared layer in MainScreen, so the top zone only reserves its
@@ -250,45 +250,17 @@ fun NowPlayingScreen(
                 )
             }
 
-            // Secondary actions (sketch)
-            Row(
+            // Secondary actions as a solid capsule, centered below the transport and just above
+            // the system gesture bar (the block bottom is the navigation-bars inset edge).
+            NowPlayingActionsPill(
+                onEditAudio = { showAudioProcessing = true },
+                onLyrics = { /* lyrics: next phase */ },
+                onFavorite = { /* favorites: next phase */ },
+                onQueue = { showQueue = true },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_edit_audio,
-                    contentDescription = stringResource(R.string.cd_edit_audio),
-                    size = 24.dp,
-                    onClick = { showAudioProcessing = true }
-                )
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_lyrics_outline,
-                    contentDescription = stringResource(R.string.cd_lyrics),
-                    size = 24.dp,
-                    onClick = { /* lyrics: next phase */ }
-                )
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_favorite_outline,
-                    contentDescription = stringResource(R.string.cd_favorite),
-                    size = 24.dp,
-                    onClick = { /* favorites: next phase */ }
-                )
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_queue_music,
-                    contentDescription = stringResource(R.string.cd_queue),
-                    size = 24.dp,
-                    onClick = { showQueue = true }
-                )
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_more_horiz,
-                    contentDescription = stringResource(R.string.cd_more_options),
-                    size = 24.dp,
-                    onClick = { /* more: next phase */ }
-                )
-            }
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp)
+            )
         }
     }
 
