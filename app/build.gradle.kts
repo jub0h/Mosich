@@ -19,9 +19,9 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.mosich.player"
     compileSdk {
-         version = release(37) {
-             minorApiLevel = 2
-         }
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
     ndkVersion = "28.2.13676358"
 
@@ -90,6 +90,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 kotlin {
@@ -122,6 +126,13 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.core.splashscreen)
+
+    // Local unit tests
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
