@@ -48,6 +48,12 @@ jobs:
           - arch: arm64
             abi: arm64-v8a
             triple: aarch64-linux-android
+          - arch: x86
+            abi: x86
+            triple: i686-linux-android
+          - arch: x86_64
+            abi: x86_64
+            triple: x86_64-linux-android
 
     steps:
       - name: Checkout repository
@@ -194,23 +200,34 @@ jobs:
 
           cd "$GITHUB_WORKSPACE/app/src/main"
 
-          # Each job builds one ABI. Pass only the relevant PREFIX variable so
-          # Application.mk selects the correct APP_ABI.
-          if [ "${{ matrix.abi }}" = "armeabi-v7a" ]; then
-            "$NDK_DIR/ndk-build" \
-              NDK_PROJECT_PATH=. \
-              APP_BUILD_SCRIPT=jni/Android.mk \
-              NDK_APPLICATION_MK=jni/Application.mk \
-              "PREFIX32=$PREFIX" \
-              -j"$(nproc)"
-          else
-            "$NDK_DIR/ndk-build" \
-              NDK_PROJECT_PATH=. \
-              APP_BUILD_SCRIPT=jni/Android.mk \
-              NDK_APPLICATION_MK=jni/Application.mk \
-              "PREFIX64=$PREFIX" \
-              -j"$(nproc)"
-          fi
+          # Each job builds one ABI. Pass only the matching prefix variable so
+          # Application.mk selects exactly one APP_ABI and Android.mk links
+          # against libraries built for the same target architecture.
+          case "${{ matrix.abi }}" in
+            armeabi-v7a)
+              PREFIX_ARG="PREFIX32=$PREFIX"
+              ;;
+            arm64-v8a)
+              PREFIX_ARG="PREFIX64=$PREFIX"
+              ;;
+            x86)
+              PREFIX_ARG="PREFIX_X86=$PREFIX"
+              ;;
+            x86_64)
+              PREFIX_ARG="PREFIX_X64=$PREFIX"
+              ;;
+            *)
+              echo "::error::Unsupported ABI: ${{ matrix.abi }}"
+              exit 1
+              ;;
+          esac
+
+          "$NDK_DIR/ndk-build" \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk \
+            NDK_APPLICATION_MK=jni/Application.mk \
+            "$PREFIX_ARG" \
+            -j"$(nproc)"
 
           echo "=== ndk-build output ==="
           ls -lh "libs/${{ matrix.abi }}/"
