@@ -1,0 +1,186 @@
+name: Android Instrumented Tests (API 27-30)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-instrumented-tests-api-27-30-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instrumented-tests:
+    name: Android APIs 27-30 (sequential)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x ./gradlew
+
+      - name: Enable KVM permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run instrumented tests on Android API 27
+        id: api27
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 27
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -no-snapshot -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: ./gradlew connectedDebugAndroidTest --stacktrace
+
+      - name: Upload test reports for API 27
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-results-api-27
+          path: |
+            app/build/outputs/androidTest-results/connected/**
+            app/build/reports/androidTests/connected/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run instrumented tests on Android API 28
+        id: api28
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 28
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -no-snapshot -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: ./gradlew connectedDebugAndroidTest --stacktrace
+
+      - name: Upload test reports for API 28
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-results-api-28
+          path: |
+            app/build/outputs/androidTest-results/connected/**
+            app/build/reports/androidTests/connected/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run instrumented tests on Android API 29
+        id: api29
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -no-snapshot -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: ./gradlew connectedDebugAndroidTest --stacktrace
+
+      - name: Upload test reports for API 29
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-results-api-29
+          path: |
+            app/build/outputs/androidTest-results/connected/**
+            app/build/reports/androidTests/connected/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run instrumented tests on Android API 30
+        id: api30
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -no-snapshot -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: ./gradlew connectedDebugAndroidTest --stacktrace
+
+      - name: Upload test reports for API 30
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-results-api-30
+          path: |
+            app/build/outputs/androidTest-results/connected/**
+            app/build/reports/androidTests/connected/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Summarize API test outcomes
+        if: always()
+        env:
+          API_27: ${{ steps.api27.outcome }}
+          API_28: ${{ steps.api28.outcome }}
+          API_29: ${{ steps.api29.outcome }}
+          API_30: ${{ steps.api30.outcome }}
+        run: |
+          failed=0
+          if [ "$API_27" != "success" ]; then
+            echo "API 27: $API_27"
+            failed=1
+          else
+            echo "API 27: success"
+          fi
+          if [ "$API_28" != "success" ]; then
+            echo "API 28: $API_28"
+            failed=1
+          else
+            echo "API 28: success"
+          fi
+          if [ "$API_29" != "success" ]; then
+            echo "API 29: $API_29"
+            failed=1
+          else
+            echo "API 29: success"
+          fi
+          if [ "$API_30" != "success" ]; then
+            echo "API 30: $API_30"
+            failed=1
+          else
+            echo "API 30: success"
+          fi
+          if [ "$API_31" != "success" ]; then
+            echo "API 31: $API_31"
+            failed=1
+          else
+            echo "API 31: success"
+          fi
+          exit "$failed"
