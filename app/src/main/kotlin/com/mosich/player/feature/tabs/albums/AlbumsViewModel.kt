@@ -7,6 +7,7 @@ import com.mosich.player.core.data.repository.CoverRepository
 import com.mosich.player.core.model.Album
 import com.mosich.player.core.model.Song
 import com.mosich.player.feature.playback.PlaybackController
+import com.mosich.player.feature.playback.PlaybackOrigin
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -91,7 +92,13 @@ class AlbumsViewModel @Inject constructor(
     fun playAlbum() {
         val songs = albumDetail.value.songs
         val first = songs.firstOrNull() ?: return
-        playbackController.playSong(song = first, queueId = QUEUE_ALBUM, queueSongs = songs)
+        val album = selectedAlbum.value ?: return
+        playbackController.playSong(
+            song = first,
+            queueId = QUEUE_ALBUM,
+            queueSongs = songs,
+            origin = PlaybackOrigin.Album(albumId = album.key, albumName = album.title)
+        )
     }
 
     /** Reproduce [song] con todo el álbum como cola. */
@@ -99,7 +106,13 @@ class AlbumsViewModel @Inject constructor(
         playbackController.playSong(
             song = song,
             queueId = QUEUE_ALBUM,
-            queueSongs = albumDetail.value.songs
+            queueSongs = albumDetail.value.songs,
+            origin = selectedAlbum.value?.let { album ->
+                PlaybackOrigin.Album(albumId = album.key, albumName = album.title)
+            } ?: PlaybackOrigin.Album(
+                albumId = albumKeyOf(song),
+                albumName = song.album?.takeIf { it.isNotBlank() } ?: song.artist
+            )
         )
     }
 

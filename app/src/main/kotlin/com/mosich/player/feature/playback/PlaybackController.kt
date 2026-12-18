@@ -92,12 +92,16 @@ class PlaybackController @Inject constructor(
     private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
     val queue: StateFlow<List<QueueEntry>> = _queue.asStateFlow()
 
+    private val _playbackOrigin = MutableStateFlow<PlaybackOrigin>(PlaybackOrigin.Unknown)
+    val playbackOrigin: StateFlow<PlaybackOrigin> = _playbackOrigin.asStateFlow()
+
     // -- Listener --
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             _currentMediaId.value = mediaItem?.mediaId
             _currentPositionMs.value = 0L
+            _playbackOrigin.value = mediaItem?.playbackOrigin() ?: PlaybackOrigin.Unknown
             mediaItem?.let { item ->
                 val d = mediaController?.duration ?: 0L
                 _durationMs.value = if (d > 0) {
@@ -136,6 +140,7 @@ class PlaybackController @Inject constructor(
                     _currentPositionMs.value = 0L
                     _durationMs.value = 0L
                     _queue.value = emptyList()
+                    _playbackOrigin.value = PlaybackOrigin.Unknown
                     stopPositionTicker()
                 }
                 Player.STATE_READY, Player.STATE_BUFFERING -> {
@@ -198,6 +203,7 @@ class PlaybackController @Inject constructor(
                 mediaController?.let { ctrl ->
                     ctrl.addListener(playerListener)
                     _currentMediaId.value = ctrl.currentMediaItem?.mediaId
+                    _playbackOrigin.value = ctrl.currentMediaItem?.playbackOrigin() ?: PlaybackOrigin.Unknown
                     _isPlaying.value = ctrl.isPlaying
                     _currentPositionMs.value = ctrl.currentPosition
                     _durationMs.value = ctrl.duration
@@ -239,7 +245,12 @@ class PlaybackController @Inject constructor(
 
     // -- Public API --
 
-    fun playSong(song: Song, queueId: String, queueSongs: List<Song>) {
+    fun playSong(
+        song: Song,
+        queueId: String,
+        queueSongs: List<Song>,
+        origin: PlaybackOrigin
+    ) {
         val playAction: () -> Unit = playAction@{
             val ctrl = mediaController ?: return@playAction
 
@@ -249,26 +260,24 @@ class PlaybackController @Inject constructor(
                 val mediaItems = withContext(Dispatchers.IO) {
                     queueSongs.mapIndexed { i, s ->
                         val item = s.toMediaItem(coverRepository)
-                        if (i == 0) {
-                            // The tag does NOT survive Media3 session IPC;
-                            // the queueId travels in metadata extras.
-                            MediaItem.Builder()
-                                .setMediaId(item.mediaId)
-                                .setUri(item.localConfiguration?.uri)
-                                .setMediaMetadata(
-                                    item.mediaMetadata.buildUpon()
-                                        .setExtras(
-                                            Bundle().apply {
-                                                putString(MpvPlayerAdapter.EXTRA_QUEUE_ID, queueId)
-                                            }
-                                        )
-                                        .build()
-                                )
-                                .setTag(queueId)
-                                .build()
-                        } else {
-                            item
+                        // Store the origin on every item so it remains recoverable after
+                        // transitions and Media3 session reconnection.
+                        val extras = Bundle().apply {
+                            origin.writeTo(this)
+                            if (i == 0) {
+                                putString(MpvPlayerAdapter.EXTRA_QUEUE_ID, queueId)
+                            }
                         }
+                        MediaItem.Builder()
+                            .setMediaId(item.mediaId)
+                            .setUri(item.localConfiguration?.uri)
+                            .setMediaMetadata(
+                                item.mediaMetadata.buildUpon()
+                                    .setExtras(extras)
+                                    .build()
+                            )
+                            .setTag(if (i == 0) queueId else null)
+                            .build()
                     }
                 }
 
@@ -276,6 +285,7 @@ class PlaybackController @Inject constructor(
                 val keepRepeat = ctrl.repeatMode
                 val keepShuffle = ctrl.shuffleModeEnabled
 
+                _playbackOrigin.value = origin
                 ctrl.setMediaItems(mediaItems, startIndex, 0L)
                 ctrl.repeatMode = keepRepeat
                 ctrl.shuffleModeEnabled = keepShuffle
@@ -363,6 +373,7 @@ class PlaybackController @Inject constructor(
         _currentPositionMs.value = 0L
         _durationMs.value = 0L
         _queue.value = emptyList()
+        _playbackOrigin.value = PlaybackOrigin.Unknown
         // Don't reset shuffle/repeat: they persist across queue sessions
     }
 

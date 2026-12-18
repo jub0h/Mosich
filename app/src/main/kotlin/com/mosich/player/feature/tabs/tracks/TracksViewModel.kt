@@ -11,6 +11,7 @@ import com.mosich.player.core.model.SortCriterion
 import com.mosich.player.core.model.SortDirection
 import com.mosich.player.core.model.sortSongs
 import com.mosich.player.feature.playback.PlaybackController
+import com.mosich.player.feature.playback.PlaybackOrigin
 import com.mosich.player.feature.playback.engine.MpvPlayerAdapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -93,7 +94,8 @@ class TracksViewModel @Inject constructor(
         playbackController.playSong(
             song = song,
             queueId = MpvPlayerAdapter.QUEUE_TRACKS_BY_DATE,
-            queueSongs = songs.value
+            queueSongs = songs.value,
+            origin = PlaybackOrigin.Tracks
         )
     }
 

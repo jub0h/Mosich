@@ -8,6 +8,7 @@ import com.mosich.player.core.data.repository.PlaylistRepository
 import com.mosich.player.core.model.Playlist
 import com.mosich.player.core.model.Song
 import com.mosich.player.feature.playback.PlaybackController
+import com.mosich.player.feature.playback.PlaybackOrigin
 import com.mosich.player.feature.playback.engine.MpvPlayerAdapter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -79,7 +80,8 @@ class SearchViewModel @Inject constructor(
         playbackController.playSong(
             song = song,
             queueId = MpvPlayerAdapter.QUEUE_SEARCH,
-            queueSongs = results
+            queueSongs = results,
+            origin = PlaybackOrigin.Search
         )
     }
 

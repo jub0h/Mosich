@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mosich.player.core.data.repository.CoverRepository
 import com.mosich.player.core.database.AppDatabase
 import com.mosich.player.feature.playback.PlaybackController
+import com.mosich.player.feature.playback.PlaybackOrigin
 import com.mosich.player.feature.playback.QueueEntry
 import com.mosich.player.feature.playback.RepeatMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +33,8 @@ data class PlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val queue: List<QueueEntry> = emptyList(),
-    val currentMediaId: String? = null
+    val currentMediaId: String? = null,
+    val playbackOrigin: PlaybackOrigin = PlaybackOrigin.Unknown
 )
 
 /**
@@ -86,7 +88,8 @@ class PlayerViewModel @Inject constructor(
         currentSongInfo,
         playbackController.shuffleEnabled,
         playbackController.repeatMode,
-        playbackController.queue
+        playbackController.queue,
+        playbackController.playbackOrigin
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val mediaId = values[0] as String?
@@ -97,6 +100,7 @@ class PlayerViewModel @Inject constructor(
         val shuffle = values[5] as Boolean
         val repeat = values[6] as RepeatMode
         val queue = values[7] as List<QueueEntry>
+        val playbackOrigin = values[8] as PlaybackOrigin
 
         val progress = if (durationMs > 0L) {
             (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -116,7 +120,8 @@ class PlayerViewModel @Inject constructor(
             shuffleEnabled = shuffle,
             repeatMode = repeat,
             queue = queue,
-            currentMediaId = mediaId
+            currentMediaId = mediaId,
+            playbackOrigin = playbackOrigin
         )
     }.stateIn(
         scope = viewModelScope,
