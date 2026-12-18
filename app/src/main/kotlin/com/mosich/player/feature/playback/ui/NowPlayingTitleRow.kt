@@ -235,8 +235,7 @@ private fun Modifier.trailingFade(cut: (shownWidth: Float) -> Boolean): Modifier
     }
 
 /**
- * Translucent circular info button. The 44dp touch box stays still while only the 34dp circle
- * scales on press, so a resting finger near the edge never reads as sliding off the target.
+ * Translucent circular info button using VIVI's 30dp visual and interaction bounds.
  */
 @Composable
 private fun NowPlayingCircleButton(

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -202,30 +201,44 @@ fun NowPlayingScreen(
             // Main transport controls. Shuffle and repeat are intentionally hidden for this design.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_player_previous,
-                    contentDescription = stringResource(R.string.cd_skip_previous),
-                    size = 36.dp,
-                    onClick = onSkipPrevious
-                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    NowPlayingIconButton(
+                        iconRes = R.drawable.ic_player_previous,
+                        contentDescription = stringResource(R.string.cd_skip_previous),
+                        iconWidth = 42.dp,
+                        iconHeight = 30.dp,
+                        touchWidth = 58.dp,
+                        touchHeight = 46.dp,
+                        onClick = onSkipPrevious
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 NowPlayingIconButton(
                     iconRes = if (state.isPlaying) R.drawable.ic_player_pause
                     else R.drawable.ic_player_play,
                     contentDescription = stringResource(
                         if (state.isPlaying) R.string.cd_pause else R.string.cd_play
                     ),
-                    size = 72.dp,
+                    iconWidth = 44.dp,
+                    iconHeight = 44.dp,
+                    touchWidth = 56.dp,
+                    touchHeight = 56.dp,
                     onClick = onPlayPause
                 )
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_player_play,
-                    contentDescription = stringResource(R.string.cd_skip_next),
-                    size = 36.dp,
-                    onClick = onSkipNext
-                )
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    NowPlayingIconButton(
+                        iconRes = R.drawable.ic_player_next,
+                        contentDescription = stringResource(R.string.cd_skip_next),
+                        iconWidth = 42.dp,
+                        iconHeight = 30.dp,
+                        touchWidth = 58.dp,
+                        touchHeight = 46.dp,
+                        onClick = onSkipNext
+                    )
+                }
             }
 
             SystemVolumeSlider(
@@ -337,8 +350,10 @@ private fun NowPlayingTopZone(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(top = 16.dp, bottom = 8.dp),
+                // Keep the same 88dp reserved footprint, but bias the row upward to match VIVI.
+                // This preserves the cover slot's measured geometry while correcting the title row.
+                .height(88.dp)
+                .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
@@ -510,7 +525,10 @@ private fun NowPlayingVisualAction(iconRes: Int, contentDescription: String) {
 private fun NowPlayingIconButton(
     iconRes: Int,
     contentDescription: String,
-    size: Dp,
+    iconWidth: Dp,
+    iconHeight: Dp,
+    touchWidth: Dp,
+    touchHeight: Dp,
     onClick: () -> Unit,
     active: Boolean = false,
     activeColor: Color = Color.Unspecified
@@ -520,7 +538,7 @@ private fun NowPlayingIconButton(
     val tint = if (active && activeColor != Color.Unspecified) activeColor else defaultTint
     Box(
         modifier = Modifier
-            .size(size + 16.dp)
+            .size(width = touchWidth, height = touchHeight)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -532,7 +550,7 @@ private fun NowPlayingIconButton(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(size)
+            modifier = Modifier.size(width = iconWidth, height = iconHeight)
         )
     }
 }
