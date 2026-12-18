@@ -206,14 +206,14 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NowPlayingIconButton(
-                    iconRes = R.drawable.ic_skip_previous_filled,
+                    iconRes = R.drawable.ic_player_previous,
                     contentDescription = stringResource(R.string.cd_skip_previous),
                     size = 36.dp,
                     onClick = onSkipPrevious
                 )
                 NowPlayingIconButton(
-                    iconRes = if (state.isPlaying) R.drawable.ic_pause_circle_filled
-                    else R.drawable.ic_play_circle_filled,
+                    iconRes = if (state.isPlaying) R.drawable.ic_player_pause
+                    else R.drawable.ic_player_play,
                     contentDescription = stringResource(
                         if (state.isPlaying) R.string.cd_pause else R.string.cd_play
                     ),
@@ -221,7 +221,7 @@ fun NowPlayingScreen(
                     onClick = onPlayPause
                 )
                 NowPlayingIconButton(
-                    iconRes = R.drawable.ic_skip_next_filled,
+                    iconRes = R.drawable.ic_player_play,
                     contentDescription = stringResource(R.string.cd_skip_next),
                     size = 36.dp,
                     onClick = onSkipNext

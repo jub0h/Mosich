@@ -46,28 +46,17 @@ import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
 import com.mosich.player.core.designsystem.theme.LocalAppFontFamily
 
-/** Visual diameter of the circular info buttons (Mochy reference). */
-private val TitleButtonCircleSize = 34.dp
+/** Visual diameter of the circular info buttons, matching VIVI Music. */
+private val TitleButtonCircleSize = 30.dp
 
-/** Glyph size inside the circular buttons (Mochy reference). */
-private val TitleButtonIconSize = 18.dp
+/** Glyph size inside the circular buttons, matching VIVI Music. */
+private val TitleButtonIconSize = 16.dp
 
-/** Touch target of each button. Kept at the project's 44dp minimum, larger than the circle. */
-private val TitleButtonTouchSize = 44.dp
+/** Horizontal spacing between the circular buttons, matching VIVI Music. */
+private val TitleButtonSpacing = 8.dp
 
-/** Desired visual gap between the two circles (Mochy reference). */
-private val TitleButtonVisualGap = 7.dp
-
-/**
- * Spacing between the 44dp touch boxes so the 34dp circles end up [TitleButtonVisualGap] apart.
- * Each circle is inset (44 - 34) / 2 = 5dp inside its touch box, so the boxes overlap by 3dp.
- * The overlap only affects the empty rim between the buttons, never the circles themselves.
- */
-private val TitleButtonTouchSpacing =
-    TitleButtonVisualGap - (TitleButtonTouchSize - TitleButtonCircleSize)
-
-/** Gap between the text block and the first circle. */
-private val TitleTextToButtonsGap = 8.dp
+/** Gap between the text block and the first circle, matching VIVI Music. */
+private val TitleTextToButtonsGap = 10.dp
 
 /** Width of the soft fade at the title's trailing edge (Mochy reference: 10dp). Only shown while cut. */
 private val TitleEdgeFadeWidth = 10.dp
@@ -96,8 +85,9 @@ private const val TitleButtonIconAlpha = 0.85f
  *
  * The text block takes the remaining width and stops before the buttons; the title scrolls with
  * Compose's own marquee when it overflows (Mochy's technique), while the artist stays static. The
- * two circular buttons keep Mochy's proportions (34dp circle, 18dp glyph, 7dp visual gap) but
- * preserve a 44dp touch target, so the press area is never reduced to the visual circle.
+ * two circular buttons follow VIVI Music's compact proportions (30dp circle, 16dp glyph, 8dp
+ * gap). The text-to-buttons spacing is 10dp. The marquee implementation and its timing remain
+ * independent of this layout.
  *
  * @param animate Whether the title marquee may run. The real screen passes true only while fully
  *   expanded; the cover-slot probe passes false so it never starts a second infinite animation.
@@ -150,7 +140,7 @@ internal fun NowPlayingTitleRow(
         Spacer(modifier = Modifier.width(TitleTextToButtonsGap))
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(TitleButtonTouchSpacing),
+            horizontalArrangement = Arrangement.spacedBy(TitleButtonSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NowPlayingCircleButton(
@@ -265,7 +255,13 @@ private fun NowPlayingCircleButton(
     )
     Box(
         modifier = modifier
-            .size(TitleButtonTouchSize)
+            .size(TitleButtonCircleSize)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(tint.copy(alpha = TitleButtonContainerAlpha))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -273,23 +269,11 @@ private fun NowPlayingCircleButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(TitleButtonCircleSize)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(CircleShape)
-                .background(tint.copy(alpha = TitleButtonContainerAlpha)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = contentDescription,
-                tint = tint.copy(alpha = TitleButtonIconAlpha),
-                modifier = Modifier.size(TitleButtonIconSize)
-            )
-        }
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = tint.copy(alpha = TitleButtonIconAlpha),
+            modifier = Modifier.size(TitleButtonIconSize)
+        )
     }
 }

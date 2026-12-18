@@ -285,15 +285,15 @@ fun MiniPlayer(
 
             // Transport buttons: skip previous, play/pause, skip next
             MiniPlayerIconButton(
-                iconRes = R.drawable.ic_skip_previous_filled,
+                iconRes = R.drawable.ic_player_previous,
                 contentDescription = stringResource(R.string.cd_skip_previous),
                 onClick = onSkipPrevious
             )
             MiniPlayerIconButton(
                 iconRes = if (state.isPlaying) {
-                    R.drawable.ic_pause_filled
+                    R.drawable.ic_player_pause
                 } else {
-                    R.drawable.ic_play_arrow_filled
+                    R.drawable.ic_player_play
                 },
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.cd_pause else R.string.cd_play
@@ -301,7 +301,7 @@ fun MiniPlayer(
                 onClick = onPlayPause
             )
             MiniPlayerIconButton(
-                iconRes = R.drawable.ic_skip_next_filled,
+                iconRes = R.drawable.ic_player_next,
                 contentDescription = stringResource(R.string.cd_skip_next),
                 onClick = onSkipNext
             )
