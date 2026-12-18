@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
+import com.mosich.player.core.designsystem.theme.LocalAppFontFamily
 
 /** Visual diameter of the circular info buttons (Mochy reference). */
 private val TitleButtonCircleSize = 34.dp
@@ -113,6 +114,7 @@ internal fun NowPlayingTitleRow(
     modifier: Modifier = Modifier
 ) {
     val titleColor = MosichTheme.colors.text.primary
+    val appFontFamily = LocalAppFontFamily.current
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -135,7 +137,7 @@ internal fun NowPlayingTitleRow(
             }
             Text(
                 text = artist.ifBlank { "—" },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = appFontFamily),
                 fontWeight = FontWeight.SemiBold,
                 color = titleColor.copy(alpha = ArtistTextAlpha),
                 maxLines = 1,
@@ -185,7 +187,10 @@ private fun MarqueeTitle(
     animate: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+    val textStyle = MaterialTheme.typography.titleLarge.copy(
+        fontFamily = LocalAppFontFamily.current,
+        fontWeight = FontWeight.Bold
+    )
 
     // basicMarquee lays the text out at its full intrinsic width, which can be wider than what's
     // shown. Read in the draw phase so a new width just redraws the fade without recomposing.

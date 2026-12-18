@@ -1,5 +1,10 @@
 package com.mosich.player.feature.playback.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -26,16 +31,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,13 +70,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosich.player.R
 import com.mosich.player.core.designsystem.theme.MosichTheme
-import com.mosich.player.feature.playback.RepeatMode
 
 /** Horizontal margin of cover / texts (density-independent). */
 private val ContentHorizontalPadding = 28.dp
 
 /** Fixed block of seek + transport + secondary actions from the bottom. */
-private val ControlsBlockHeight = 250.dp
+private val ControlsBlockHeight = 286.dp
 
 /** Seek bar thickness at rest. */
 private val SeekBarRestThickness = 7.dp
@@ -117,7 +119,6 @@ private const val SeekTimeRestAlpha = 0.85f
  * @param enableBackHandler Whether the back button should close Now Playing.
  * @param onClose Called when the back button is pressed.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
     state: PlayerUiState,
@@ -125,9 +126,6 @@ fun NowPlayingScreen(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onSeek: (Long) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onSkipToQueueIndex: (Int) -> Unit,
     expandedPhase: Float,
     enableBackHandler: Boolean,
     onClose: () -> Unit,
@@ -137,14 +135,11 @@ fun NowPlayingScreen(
 
     val titleColor = MosichTheme.colors.text.primary
     val metaColor = MosichTheme.colors.text.tertiary
-    val accentColor = MosichTheme.colors.control.fill
-    val subtitleColor = MosichTheme.colors.text.secondary
     val density = LocalDensity.current
+    val context = LocalContext.current
 
     var scrubbing by remember { mutableStateOf(false) }
     var scrubProgress by remember { mutableFloatStateOf(0f) }
-    var showQueue by remember { mutableStateOf(false) }
-    var showAudioProcessing by remember { mutableStateOf(false) }
 
     val displayProgress = if (scrubbing) scrubProgress else state.progress
 
@@ -168,7 +163,8 @@ fun NowPlayingScreen(
             onCoverSlotBounds = null
         )
 
-        // ——— Fixed block from the inner bottom (250.dp) ———
+        // Fixed lower control area. Its height is shared with the invisible cover probe so the
+        // artwork reaches the same final position during the transition.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -181,7 +177,6 @@ fun NowPlayingScreen(
                 },
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Expanding capsule seekbar + times (Mochy-inspired presentation, Mosich seek logic).
             NowPlayingSeekBar(
                 progress = displayProgress.coerceIn(0f, 1f),
                 positionMs = if (scrubbing) {
@@ -204,20 +199,12 @@ fun NowPlayingScreen(
                 }
             )
 
-            // Transport: shuffle · prev · play · next · repeat
+            // Main transport controls. Shuffle and repeat are intentionally hidden for this design.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NowPlayingIconButton(
-                    iconRes = R.drawable.ic_shuffle,
-                    contentDescription = stringResource(R.string.cd_shuffle),
-                    size = 26.dp,
-                    onClick = onToggleShuffle,
-                    active = state.shuffleEnabled,
-                    activeColor = accentColor
-                )
                 NowPlayingIconButton(
                     iconRes = R.drawable.ic_skip_previous_filled,
                     contentDescription = stringResource(R.string.cd_skip_previous),
@@ -225,11 +212,8 @@ fun NowPlayingScreen(
                     onClick = onSkipPrevious
                 )
                 NowPlayingIconButton(
-                    iconRes = if (state.isPlaying) {
-                        R.drawable.ic_pause_circle_filled
-                    } else {
-                        R.drawable.ic_play_circle_filled
-                    },
+                    iconRes = if (state.isPlaying) R.drawable.ic_pause_circle_filled
+                    else R.drawable.ic_play_circle_filled,
                     contentDescription = stringResource(
                         if (state.isPlaying) R.string.cd_pause else R.string.cd_play
                     ),
@@ -242,93 +226,31 @@ fun NowPlayingScreen(
                     size = 36.dp,
                     onClick = onSkipNext
                 )
-                NowPlayingRepeatButton(
-                    repeatMode = state.repeatMode,
-                    inactiveColor = titleColor,
-                    activeColor = accentColor,
-                    onClick = onCycleRepeat
-                )
             }
 
-            // Secondary actions as a solid capsule, centered below the transport and just above
-            // the system gesture bar (the block bottom is the navigation-bars inset edge).
-            NowPlayingActionsPill(
-                onEditAudio = { showAudioProcessing = true },
-                onLyrics = { /* lyrics: next phase */ },
-                onFavorite = { /* favorites: next phase */ },
-                onQueue = { showQueue = true },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(bottom = 8.dp)
+            SystemVolumeSlider(
+                context = context,
+                activeColor = titleColor,
+                inactiveColor = titleColor.copy(alpha = 0.28f),
+                iconColor = metaColor
             )
-        }
-    }
 
-    if (showQueue) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showQueue = false },
-            sheetState = sheetState,
-            containerColor = MosichTheme.colors.surface
-        ) {
-            Text(
-                text = stringResource(R.string.cd_queue),
-                style = MaterialTheme.typography.titleMedium,
-                color = titleColor,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-            LazyColumn(
+            // Visual-only secondary actions for the first Now Playing design iteration.
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 7.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                itemsIndexed(
-                    items = state.queue,
-                    key = { _, entry -> entry.mediaId }
-                ) { index, entry ->
-                    val isCurrent = entry.mediaId == state.currentMediaId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSkipToQueueIndex(index)
-                                showQueue = false
-                            }
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = entry.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (isCurrent) accentColor else titleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = entry.artist,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                color = subtitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+                NowPlayingVisualAction(R.drawable.ic_queue_music, stringResource(R.string.cd_queue))
+                NowPlayingVisualAction(R.drawable.ic_edit_audio, stringResource(R.string.cd_edit_audio))
+                NowPlayingVisualAction(R.drawable.ic_lyrics_filled, stringResource(R.string.cd_lyrics))
             }
         }
     }
 
-    if (showAudioProcessing) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showAudioProcessing = false },
-            sheetState = sheetState,
-            containerColor = MosichTheme.colors.surface
-        ) {
-            AudioProcessingSheet()
-        }
-    }
+
 }
 
 /**
@@ -471,37 +393,115 @@ fun NowPlayingCoverSlotProbe(
     }
 }
 
+/** System media-volume control, independent from the player's seek position. */
 @Composable
-private fun NowPlayingRepeatButton(
-    repeatMode: RepeatMode,
-    inactiveColor: Color,
+private fun SystemVolumeSlider(
+    context: Context,
     activeColor: Color,
-    onClick: () -> Unit
+    inactiveColor: Color,
+    iconColor: Color,
+    modifier: Modifier = Modifier
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val active = repeatMode != RepeatMode.OFF
-    val tint = if (active) activeColor else inactiveColor
-    val iconRes = if (repeatMode == RepeatMode.ONE) {
-        R.drawable.ic_repeat_one
-    } else {
-        R.drawable.ic_repeat
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    val maxVolume = remember(audioManager) {
+        audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }
+    var volume by remember(audioManager) {
+        mutableFloatStateOf(
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+        )
+    }
+    var trackWidth by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(audioManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { context.unregisterReceiver(receiver) }
     }
 
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
+    fun applyVolume(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        volume = clamped
+        val target = (clamped * maxVolume).toInt().coerceIn(0, maxVolume)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
+            painter = painterResource(R.drawable.ic_volume_down),
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(19.dp)
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(32.dp)
+                .padding(horizontal = 12.dp)
+                .onSizeChanged { trackWidth = it.width.toFloat() }
+                .pointerInput(trackWidth, maxVolume) {
+                    detectTapGestures { offset ->
+                        if (trackWidth > 0f) applyVolume(offset.x / trackWidth)
+                    }
+                }
+                .pointerInput(trackWidth, maxVolume) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            if (trackWidth > 0f) applyVolume(offset.x / trackWidth)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            if (trackWidth > 0f) applyVolume(change.position.x / trackWidth)
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                val stroke = 7.dp.toPx()
+                val centerY = size.height / 2f
+                val startX = stroke / 2f
+                val endX = size.width - stroke / 2f
+                drawLine(inactiveColor, Offset(startX, centerY), Offset(endX, centerY), stroke, StrokeCap.Round)
+                drawLine(
+                    activeColor, Offset(startX, centerY),
+                    Offset(startX + (endX - startX) * volume, centerY),
+                    stroke, StrokeCap.Round
+                )
+            }
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_volume_up),
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(21.dp)
+        )
+    }
+}
+
+/** Non-interactive secondary action glyph used until their actions are implemented. */
+@Composable
+private fun NowPlayingVisualAction(iconRes: Int, contentDescription: String) {
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Icon(
             painter = painterResource(iconRes),
-            contentDescription = stringResource(R.string.cd_repeat),
-            tint = tint,
-            modifier = Modifier.size(28.dp)
+            contentDescription = contentDescription,
+            tint = MosichTheme.colors.icon.active.surface,
+            modifier = Modifier.size(27.dp)
         )
     }
 }
